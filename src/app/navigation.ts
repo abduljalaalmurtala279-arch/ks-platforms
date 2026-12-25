@@ -17,6 +17,7 @@ export const workspaceItems: Record<Workspace, NavItem[]> = {
     { key: 'payments', label: 'Payments', icon: 'receipt', path: '/platform/payments' },
     { key: 'reports', label: 'Reports', icon: 'chart', path: '/platform/reports', group: 'INSIGHTS' },
     { key: 'audit', label: 'Audit log', icon: 'history', path: '/platform/audit' },
+    { key: 'design', label: 'Design settings', icon: 'settings', path: '/platform/design', group: 'CONFIGURATION' },
   ],
   school: [
     { key: 'dashboard', label: 'Dashboard', icon: 'grid', path: '/school' },

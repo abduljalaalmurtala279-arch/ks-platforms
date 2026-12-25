@@ -17,6 +17,8 @@
 - White interface with green and dark-green tokens, mobile navigation, empty/loading/error states.
 - Local demo role switcher, separate from normal Supabase authentication.
 - Hostname normalization and exact school-domain matching utilities.
+- KS Creator palette comparison now previews Graphite/Cobalt/Silver, Charcoal/Teal/Champagne, and Navy/Gold/Warm Off-white on the same mock components. Option C is the initial platform setting; preview/save is clearly local-demo-only when demo mode is on.
+- Central brand, finance, result and notification tokens were added. The platform theme setting has a versioned RLS migration.
 
 ### Phase 2 — Authentication and tenant foundation
 
@@ -38,6 +40,7 @@
 - Teacher assignment screen assigns active teachers to a class arm, subject and session, with duplicate prevention and school-scoped queries.
 - The local migration defines school-scoped staff, teacher assignments, pathway history, student subject enrolments and a guarded audited pathway-change function.
 - Subject allocation rules, passport/document upload and student account linking remain outstanding.
+- A tenant branding editor supports logo upload to the public school-logo bucket, primary/secondary/accent colour preview, and Light/Dark/System preference. Supabase persistence and Storage RLS are wired but await the local migration’s PostgreSQL validation and remote approval.
 
 ## Pending phases
 
@@ -63,3 +66,5 @@
 - `npm test`: hostname normalization and exact domain matching tests.
 - `npm run build`: TypeScript project build and Vite production bundle.
 - Supabase database execution has not been tested locally because Docker/PostgreSQL is not available in the environment. Review the migration before any database application.
+- Current project inspection through the Supabase connector confirmed project `pyboxohxkxqboekuvdms` is active, and found no existing public tables, migration records, Storage buckets or public/storage policies.
+- The supplied continuation attachment included text only. The two referenced screenshots were not available in the attachment folder and could not be audited.

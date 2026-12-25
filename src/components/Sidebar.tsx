@@ -1,16 +1,16 @@
 import { workspaceItems, type Workspace } from '../app/navigation'
 import { Icon } from './Icon'
 
-type Props = { workspace: Workspace; pathname: string; onNavigate: (path: string) => void; schoolName: string; open: boolean; onClose: () => void }
+type Props = { workspace: Workspace; pathname: string; onNavigate: (path: string) => void; schoolName: string; schoolLogoUrl?: string | null; open: boolean; onClose: () => void }
 
-export function Sidebar({ workspace, pathname, onNavigate, schoolName, open, onClose }: Props) {
+export function Sidebar({ workspace, pathname, onNavigate, schoolName, schoolLogoUrl, open, onClose }: Props) {
   const brandTitle = workspace === 'platform' ? 'Platform console' : workspace === 'student' ? 'Student portal' : 'School workspace'
   return (
     <>
       {open && <button className="sidebar-scrim" aria-label="Close navigation" onClick={onClose} />}
       <aside className={`sidebar ${open ? 'sidebar-open' : ''}`} aria-label="Main navigation">
         <button className="side-brand" onClick={() => onNavigate(workspaceItems[workspace][0].path)}>
-          <span className="brand-mark">KS</span>
+          <span className="brand-mark">{workspace !== 'platform' && schoolLogoUrl ? <img src={schoolLogoUrl} alt={`${schoolName} logo`} /> : 'KS'}</span>
           <span className="brand-title"><strong>KS</strong><small>{brandTitle}</small></span>
         </button>
         <div className="school-switcher">
