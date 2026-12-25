@@ -299,10 +299,11 @@ button { cursor: pointer; }
 .student-form { padding: 16px 22px 20px; }
 .form-section-title { margin: 5px 0 9px; color: #3a5d45; font-size: 9px; font-weight: 800; }.form-section-title:not(:first-child) { padding-top: 13px; border-top: 1px solid #f0f3f1; margin-top: 15px; }
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; }
-.field { display: flex; flex-direction: column; gap: 5px; color: #617469; font-size: 8px; font-weight: 700; }
+.field { display: flex; flex-direction: column; gap: 5px; color: var(--brand-muted); font-size: 8px; font-weight: 700; }
 .field > span b { color: #bf665e; }
-.field input, .field select { width: 100%; min-height: 33px; border: 1px solid #dfe8e1; border-radius: 6px; color: #324f3d; background: #fff; padding: 0 9px; font-size: 9px; font-weight: 400; }
-.field input::placeholder { color: #a5afa7; }.field input:hover, .field select:hover { border-color: #b8cfbc; }
+.field input, .field select, .field textarea { width: 100%; min-height: 33px; border: 1px solid var(--brand-border); border-radius: 6px; color: var(--brand-ink); background: var(--brand-surface); padding: 0 9px; font-size: 9px; font-weight: 400; }
+.field textarea { min-height: 76px; padding: 8px 9px; resize: vertical; }
+.field input::placeholder, .field textarea::placeholder { color: var(--brand-muted); opacity: .72; }.field input:hover, .field select:hover, .field textarea:hover { border-color: var(--brand-primary); }
 .field-wide { grid-column: 1 / -1; }
 .field-help { color: #a1824f; font-weight: 500; line-height: 1.4; }
 .secure-file-note { display: flex; gap: 9px; align-items: flex-start; margin: 15px 0 0; border: 1px solid #e7eee8; border-radius: 7px; background: #f8faf8; padding: 9px; color: #6f8a77; }
@@ -371,4 +372,44 @@ button { cursor: pointer; }
   .appearance-select { width: 100%; }
   .catalog-class-grid { grid-template-columns: 1fr; }
   .page-intro { flex-direction: column; align-items: stretch; gap: 12px; }.page-intro-action .button { width: 100%; }.metric-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }.metric-label { font-size: 8px; }.metric-note { min-height: 19px; }.panel-header { padding: 11px; }.panel-header h2 { font-size: 10px; }.panel-header p { font-size: 7px; }.text-button { font-size: 8px; }.student-summary-row { grid-template-columns: 1fr 1fr; }.student-summary:last-child { grid-column: 1/-1; }.table-footer { align-items: flex-start; flex-direction: column; justify-content: center; gap: 3px; padding: 8px 11px; }.form-grid { grid-template-columns: 1fr; }.field-wide { grid-column: auto; }.student-form { padding: 14px 15px 16px; }.modal-heading { padding: 15px; }.module-panel-head { align-items: flex-start; flex-direction: column; }.portal-book { margin-right: 0; width: 67px; height: 67px; }.portal-welcome { padding: 18px; }.portal-welcome h2 { font-size: 17px; }
+}
+
+/* Subject allocation uses the selected platform or tenant theme tokens. */
+.allocation-panel { margin-bottom: 13px; overflow: hidden; }
+.allocation-heading { gap: 16px; align-items: flex-end; }
+.allocation-class-select { width: min(220px, 42%); margin: 0; }
+.allocation-demo-note { margin: 0 13px 10px; }
+.allocation-guidance { margin: 0; padding: 0 13px 11px; color: var(--brand-muted); font-size: 9px; line-height: 1.6; }
+.allocation-guidance strong { color: var(--brand-ink); }
+.allocation-table-wrap { border-top: 1px solid var(--brand-border); }
+.allocation-table { min-width: 650px; }
+.allocation-table th:not(:first-child), .allocation-table td:not(:first-child) { text-align: center; }
+.allocation-table td:first-child { min-width: 180px; }
+.allocation-code { display: block; margin-top: 3px; color: var(--brand-muted); font-size: 8px; }
+.allocation-cell { display: flex; min-width: 96px; align-items: center; justify-content: center; gap: 7px; }
+.allocation-toggle { display: inline-flex; min-width: 78px; height: 29px; align-items: center; justify-content: center; gap: 5px; border: 1px solid var(--brand-border); border-radius: 6px; background: var(--brand-surface); color: var(--brand-muted); font-size: 8px; font-weight: 700; }
+.allocation-toggle:hover:not(:disabled) { border-color: var(--brand-primary); color: var(--brand-primary); }
+.allocation-toggle.is-assigned { border-color: color-mix(in srgb, var(--brand-primary) 25%, var(--brand-border)); background: var(--brand-selected); color: var(--brand-primary); }
+.allocation-toggle:disabled { cursor: default; opacity: .72; }
+.allocation-toggle .spinner { width: 12px; height: 12px; border-width: 1px; }
+.allocation-required { display: inline-flex; align-items: center; gap: 3px; color: var(--brand-muted); font-size: 7px; white-space: nowrap; }
+.allocation-required input { accent-color: var(--brand-primary); }
+.allocation-footer { display: flex; justify-content: space-between; gap: 10px; border-top: 1px solid var(--brand-border); padding: 9px 13px; color: var(--brand-muted); font-size: 8px; }
+.student-demo-note { margin: 0 0 10px; }
+.student-row-actions { display: flex; align-items: center; gap: 3px; }
+.pathway-modal { width: min(650px, 100%); }
+.pathway-notice { display: flex; align-items: flex-start; gap: 7px; margin: 0 0 10px; line-height: 1.5; }
+.pathway-notice svg { flex: 0 0 auto; }
+.pathway-history { margin-top: 16px; border-top: 1px solid var(--brand-border); padding-top: 12px; }
+.pathway-history h3 { margin: 0; color: var(--brand-ink); font-size: 10px; }
+.pathway-history > div > p, .pathway-history-empty { margin: 4px 0 8px; color: var(--brand-muted); font-size: 8px; }
+.pathway-history ol { display: grid; gap: 7px; margin: 9px 0 0; padding: 0; list-style: none; }
+.pathway-history li { border: 1px solid var(--brand-border); border-radius: 6px; padding: 8px 9px; }
+.pathway-history li > div { display: flex; justify-content: space-between; gap: 8px; color: var(--brand-ink); font-size: 8px; }
+.pathway-history time { color: var(--brand-muted); white-space: nowrap; }
+.pathway-history li > p { margin: 5px 0 0; color: var(--brand-muted); font-size: 8px; line-height: 1.45; }
+@media (max-width: 680px) {
+  .allocation-heading { align-items: stretch; flex-direction: column; gap: 9px; }
+  .allocation-class-select { width: 100%; }
+  .allocation-footer { flex-direction: column; gap: 4px; }
 }

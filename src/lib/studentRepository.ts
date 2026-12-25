@@ -1,4 +1,6 @@
 import { demoMode, requireSupabase } from './supabase'
+import { listClassArms, listSessions } from './schoolCatalog'
+import { validatePathwayChange, type StudentPathwayHistory, type SubjectPathway } from './pathway'
 
 export type StudentStatus = 'active' | 'inactive' | 'withdrawn'
 export type StudentPathway = 'general' | 'science' | 'arts' | null
@@ -47,6 +49,7 @@ type StudentRow = {
 }
 
 const demoKey = 'ks.demo.students.v1'
+const demoPathwayHistoryKey = 'ks.demo.student-pathway-history.v1'
 
 const seededDemoStudents: StudentRecord[] = [
   { id: 'demo-student-001', schoolId: 'demo-school', fullName: 'Demo Learner 001', registrationNumber: 'KS-DEMO-001', gender: 'Female', dateOfBirth: '2011-04-12', passportPath: null, guardianName: 'Demo Guardian 001', guardianPhone: '0800 000 0001', guardianEmail: '', contactPhone: '', contactEmail: '', classArmId: 'demo-arm-jss2a', classLabel: 'JSS 2 · A', academicSessionId: 'demo-session', academicSessionLabel: '2026/2027', status: 'active', pathway: 'general', createdAt: '2026-05-18T09:00:00.000Z' },
@@ -94,8 +97,20 @@ function writeDemoStudents(students: StudentRecord[]) {
   if (typeof window !== 'undefined') window.localStorage.setItem(demoKey, JSON.stringify(students))
 }
 
+function readDemoPathwayHistory(): StudentPathwayHistory[] {
+  if (typeof window === 'undefined') return []
+  try { return JSON.parse(window.localStorage.getItem(demoPathwayHistoryKey) || '[]') as StudentPathwayHistory[] }
+  catch { return [] }
+}
+
 export async function listStudents(schoolId: string): Promise<StudentRecord[]> {
-  if (demoMode) return readDemoStudents().filter((student) => student.schoolId === schoolId)
+  if (demoMode) {
+    const [arms, sessions] = await Promise.all([listClassArms(schoolId), listSessions(schoolId)])
+    return readDemoStudents().filter((student) => student.schoolId === schoolId).map((student) => {
+      const arm = arms.find((item) => item.id === student.classArmId)
+      return { ...student, classLabel: arm ? `${arm.className} · ${arm.armName}` : student.classLabel, academicSessionLabel: sessions.find((item) => item.id === student.academicSessionId)?.name ?? student.academicSessionLabel }
+    })
+  }
 
   const client = requireSupabase()
   const { data, error } = await client
@@ -150,4 +165,51 @@ export async function saveStudent(schoolId: string, input: StudentInput, student
   const { data, error } = await query.select('id, school_id, full_name, registration_number, gender, date_of_birth, passport_path, guardian_details, contact_details, class_arm_id, academic_session_id, status, pathway, created_at').single()
   if (error) throw error
   return fromRow(data as unknown as StudentRow)
+}
+
+export async function listStudentPathwayHistory(schoolId: string, studentId: string): Promise<StudentPathwayHistory[]> {
+  if (demoMode) {
+    return readDemoPathwayHistory().filter((item) => item.schoolId === schoolId && item.studentId === studentId)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+  }
+  const { data, error } = await requireSupabase().from('student_pathway_history')
+    .select('id, school_id, student_id, previous_pathway, new_pathway, effective_on, reason, created_at')
+    .eq('school_id', schoolId).eq('student_id', studentId).order('created_at', { ascending: false }).limit(20)
+  if (error) throw error
+  return (data ?? []).map((row) => {
+    const record = row as unknown as { id: string; school_id: string; student_id: string; previous_pathway: string | null; new_pathway: SubjectPathway; effective_on: string; reason: string; created_at: string }
+    return { id: record.id, schoolId: record.school_id, studentId: record.student_id, previousPathway: record.previous_pathway, newPathway: record.new_pathway, effectiveOn: record.effective_on, reason: record.reason, createdAt: record.created_at }
+  })
+}
+
+export async function changeStudentPathway(schoolId: string, studentId: string, pathway: SubjectPathway, effectiveOn: string, reason: string): Promise<void> {
+  if (demoMode) {
+    const students = readDemoStudents()
+    const student = students.find((item) => item.id === studentId && item.schoolId === schoolId)
+    if (!student) throw new Error('The student record was not found in this school.')
+    const arms = await listClassArms(schoolId)
+    const className = arms.find((arm) => arm.id === student.classArmId)?.className ?? student.classLabel
+    const validationError = validatePathwayChange(className, pathway, reason)
+    if (validationError) throw new Error(validationError)
+    if (student.pathway === pathway) throw new Error(`This student is already on the ${pathway} pathway.`)
+    const history = readDemoPathwayHistory()
+    const entry: StudentPathwayHistory = {
+      id: `demo-pathway-change-${crypto.randomUUID()}`, schoolId, studentId,
+      previousPathway: student.pathway, newPathway: pathway, effectiveOn,
+      reason: reason.trim(), createdAt: new Date().toISOString(),
+    }
+    writeDemoStudents(students.map((item) => item.id === studentId ? { ...item, pathway } : item))
+    window.localStorage.setItem(demoPathwayHistoryKey, JSON.stringify([entry, ...history]))
+    return
+  }
+  const validationError = validatePathwayChange('SS', pathway, reason)
+  if (validationError) throw new Error(validationError)
+  const { error } = await requireSupabase().rpc('change_student_pathway', {
+    p_school_id: schoolId,
+    p_student_id: studentId,
+    p_new_pathway: pathway,
+    p_effective_on: effectiveOn || null,
+    p_reason: reason.trim(),
+  })
+  if (error) throw error
 }

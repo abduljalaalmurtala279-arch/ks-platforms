@@ -2,66 +2,56 @@
 
 Audit date: 2026-12-25
 
-## Inputs and project state
+## Scope and evidence
 
-- This is the existing KS repository on `ks-development`; no new repository or Supabase project was created.
-- The supplied continuation attachment directory contained only `Pasted text.txt`. The two screenshots named in the request were not present, so screenshot claims beyond the user-provided text could not be independently inspected.
-- `ks-platform-docs.zip` is present and unchanged.
-- `.env.local` is ignored by Git. Demo mode is enabled there; environment values were not printed or copied into source.
+- This is the existing KS repository on `ks-development`; no repository or Supabase project was created.
+- The continuation attachment contained the instruction text only. Its two referenced screenshots were not attached, so screenshot-specific claims are unverified.
+- `ks-platform-docs.zip` is present and unchanged. `.env.local` remains ignored; secret values were not inspected or printed.
+- Read-only Supabase connector checks returned project ref `pyboxohxkxqboekuvdms`, status `ACTIVE_HEALTHY`, PostgreSQL 17.12, zero `public` tables and zero remote migrations. No remote schema or data was changed.
+- The existing local migrations remain unapplied: `20260518090000_ks_tenant_foundation.sql` and `20261225100000_theme_and_school_branding.sql`.
 
-## Verified status
+## Verified implementation
 
-| Area | Verified state |
-| --- | --- |
-| Frontend | React 19, TypeScript 7 and Vite 8 dependencies and lockfile are present. `npm run build` passes. |
-| Automated tests | 9 tests pass: access checks, exact-host resolution, palette allow-list/default and semantic finance colors. |
-| Local server | Existing Vite process responds with HTTP 200 at `http://127.0.0.1:5173/`. No browser-based end-to-end workflow was run. |
-| Git | On `ks-development`. At audit time clean and one local commit ahead of origin (`4b8cbb8`). No push was done for this continuation. |
-| Supabase project | Connector confirms ref `pyboxohxkxqboekuvdms`, status `ACTIVE_HEALTHY`, PostgreSQL 17. Local `.temp/project-ref` matches. |
-| Existing remote schema | Read-only inspection found zero public tables, zero recorded migrations, zero Storage buckets and zero policies in `public`/`storage`. No remote data was changed. |
-| Local migrations | `20260518090000_ks_tenant_foundation.sql` and `20261225100000_theme_and_school_branding.sql` exist locally only. They have not been applied or validated against PostgreSQL. |
-| Deployment | Netlify is not connected; no deployment was made. |
-
-## Feature audit
-
-| Feature | Status | Evidence / limitation |
+| Area | Status | Evidence and limits |
 | --- | --- | --- |
-| Workspace shell and navigation | Implemented | Responsive shell for platform, school and student spaces. Some navigation destinations still render capability descriptions, not workflows. |
-| Supabase authentication | Partially implemented | Email/password sign-in, session restore and membership/domain lookup code exist. No application tables exist remotely, so live access cannot complete yet. No authentication workflow was exercised against a real user. |
-| Tenant isolation and RBAC | Drafted, unverified | First migration includes tenant keys, permission tables and RLS. Role permission grants start empty. No PostgreSQL execution or adversarial RLS test has occurred. |
-| Students | Partially connected | CRUD uses Supabase queries when demo mode is off; current local mode stores synthetic data in browser storage. Passport/documents and student account linking are absent. |
-| Staff and teachers | Partially connected | Staff CRUD code and forms exist; current local mode is simulated. |
-| Classes, arms and subjects | Partially connected | Forms and data access paths exist. Subject categories are captured, but class-level automatic pathway allocation is not implemented. |
-| Sessions, terms and teacher assignments | Partially connected | Screens/repositories exist. Current local mode is simulated. Assignment persistence has not been exercised against PostgreSQL. |
-| Platform dashboard and school onboarding | Incomplete | Dashboard is a shell; directory, registration, suspension, subscriptions, domains, reports and audit UI are not implemented. |
-| Platform design settings | Partially implemented | Three palette comparison and local demo save work by design; Supabase persistence is wired to a table in a pending migration. |
-| School branding | Partially implemented | Tenant-keyed branding editor, logo validation/upload client, preview and appearance settings exist. Live persistence and Storage policies depend on the pending migration. Login-page domain branding is not wired. |
-| Results | Not implemented | Results navigation is present, but score entry, compilation, approval, publication and report cards are not functional. |
-| Student portal | Not implemented beyond shell | Secure student authentication, published results and verification-code flow are absent. |
-| Finance/payments | Not implemented | No fee ledger, invoices, receipts, reconciliation or Paystack backend. |
-| Assignments, announcements, resources and reports | Not implemented | Navigation only. Secure private file policies for documents/resources are not present. |
+| Frontend foundation | Working | React 19, TypeScript 7, Vite 8; `npm run build` passes. |
+| Unit tests | Passing | 13 tests pass, covering access checks, exact-host tenant matching, palettes, finance semantic colors, class subject allocation and Science/Arts pathway rules. |
+| Workspace shell | Implemented | Platform, school and student navigation shells are present. Many routes still render capability descriptions rather than operational workflows. |
+| Palette comparison | Implemented locally | Three centralized KS palettes and appearance selection are previewed in Platform Design Settings. Save is browser-local in demo mode; database persistence depends on the unapplied migration. |
+| School branding | Partially implemented | Tenant-keyed branding editor, logo upload client, preview, appearance mode and login host lookup are coded. Live persistence, Storage policies and host resolution are unverified because the database is empty. |
+| Student records | Partially implemented | Student list and registration/edit forms exist. Demo operations use browser storage; a Supabase repository path exists but is untested. Passport storage and student account linking are incomplete. |
+| Staff and teachers | Partially implemented | Staff workflows and repository paths exist; live persistence and access checks are unverified. |
+| Classes, subjects and sessions | Partially implemented | Class/arm, subject and session screens exist. Demo operations use browser storage. Supabase paths depend on pending schema. |
+| Teacher assignments | Partially implemented | Assignment screen and repository path exist. Teacher-scoped access has not been exercised against PostgreSQL. |
+| Subject allocation | Partially implemented | Class allocation matrix supports common subjects and SS Science/Arts lanes, with required/optional state and pathway-filtering tests. Demo changes are browser-local. The Supabase repository path targets `class_subjects`, but no matching remote table exists yet. |
+| Student pathway changes | Partially implemented | SS student changes record an effective date, reason and old/new pathway in the local demo history; the live path calls the drafted permission-checking RPC. Gender is not read by this workflow. PostgreSQL, RLS and audit behavior remain unverified until the migration is validated and applied. |
+| Platform administration | Incomplete | Design settings are present; onboarding, school directory, subscription lifecycle, platform payments, usage, domains, reports and audit workflows are not operational. |
+| Results | Not implemented | No assessment entry, Master List, review, approval, publication, broadsheet or PDF workflows. |
+| Student portal | Shell only | No live student access, published results, verification, assignments or private resource workflows. |
+| Finance and payments | Not implemented | No fee ledger, invoices, part-payments, receipts, reconciliation or server-side Paystack verification. |
+| Announcements, resources and reports | Not implemented | Navigation exists, but operational and permission-scoped workflows are absent. |
 
-## Security and database findings
+## Security and data status
 
-- Frontend configuration uses Supabase URL and publishable-key variables. No service-role key is referenced in frontend source.
-- Platform Super Admin is checked separately and is not granted school-record access by the drafted policies.
-- Draft policies are fail-closed on role grants. The browser's local role preview is only a demo affordance, not authorization.
-- Draft migration adds a public `school-logos` bucket for image-only brand assets and manager-only upload/update/delete policies. This has not been created remotely.
-- Sensitive workflows that do not yet have tables (results, finance, student verification and private resources) have no RLS coverage yet.
-- Existing remote database inspection is read-only and found no application schema. No migration command, DDL or data insert was run remotely.
+- Frontend configuration uses publishable-key environment variables. No service-role key is referenced by frontend code.
+- Authentication, host resolution, membership and permission checks are coded, but no live user workflow was verified.
+- Local migration drafts include school-scoped tables, RLS policies, role grants and audit functions. They have not been executed or validated against PostgreSQL; tenant isolation and role enforcement therefore remain unverified.
+- Demo role selection and browser-storage records are explicitly marked as local demo behavior. They do not represent production users or school data.
+- Platform Super Admin does not receive school record access from the frontend role model by default. Database behavior still needs validation.
+- No remote migration, insert, update or delete was run. No Netlify deployment was attempted. No eResults resources were accessed.
 
-## Blockers and verification gaps
+## Verification gaps and blockers
 
-- `docker`, `psql` and Supabase CLI are unavailable in this environment. Therefore migration syntax, constraints, Storage policies and PostgREST relationship names have not been validated with a local database.
-- No E2E/browser test runner is configured. Responsive layout has CSS breakpoints but has not been exercised across device viewports.
-- The requested screenshots were not attached in the supplied attachment directory.
-- No Netlify credentials/configuration were used and no deployment was attempted.
+- Docker, `psql` and Supabase CLI are unavailable in this environment, so local migration execution and PostgreSQL/RLS integration tests could not run.
+- Supabase reports an empty `public` schema and zero migrations; app workflows cannot be live-connected until schema changes are reviewed and the user approves remote application.
+- No browser end-to-end runner is configured. A local browser visual check timed out in the Windows automation helper; responsive behavior and full user workflows remain unverified. The pre-existing Vite process is still running, but this turn could not confirm the page over HTTP because loopback access was restricted.
+- No payment provider credentials or server-side payment service are configured.
 
 ## Next implementation order
 
-1. Validate and refine the two local migrations in a local PostgreSQL/Supabase runtime; do not apply them remotely without approval.
-2. Finish school branding/login domain flow and class-specific Science/Arts subject allocation with audited pathway changes.
-3. Build assignment workflows, then results configuration/submission/Master List/review/approval/publication.
-4. Implement secure student portal and result verification.
-5. Implement append-only school finance and receipts, then platform subscriptions, onboarding, announcements, resources and reporting.
-6. Add integration/RLS tests and responsive browser checks per module.
+1. Validate the two local migrations in an isolated PostgreSQL/Supabase environment; do not apply them remotely before the user reviews the exact files, impact and commands.
+2. Verify audited student pathway changes and finish student subject enrolment against validated schema.
+3. Build assignment and results workflows, including score submission, Master List checks, approval and publication.
+4. Add authenticated student portal reads restricted to the student's own school and published results.
+5. Implement append-only school fees, payments, receipts and reconciliation; keep platform subscriptions separate.
+6. Complete platform onboarding, subscription administration, announcements, resources and reports with RLS integration tests.
