@@ -1,0 +1,66 @@
+
+:root {
+  font-family: 'Segoe UI', Arial, sans-serif;
+  color: #193328;
+  background: #fbfcfa;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  --green: #176b45;
+  --deep-green: #104c34;
+  --ink: #193328;
+  --muted: #718078;
+  --line: #e8eee9;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 320px; min-height: 100vh; }
+button, a { font: inherit; }
+a { color: inherit; text-decoration: none; }
+.page-shell { max-width: 1440px; min-height: 100vh; margin: 0 auto; padding: 0 7.1%; }
+.topbar { height: 82px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); }
+.brand { display: inline-flex; gap: 11px; align-items: center; }
+.brand-mark { display: grid; place-items: center; width: 39px; height: 39px; background: var(--green); color: white; border-radius: 12px 12px 12px 4px; font: 800 15px Segoe UI, Arial, sans-serif; letter-spacing: -.6px; }
+.brand-name { font: 800 17px Segoe UI, Arial, sans-serif; letter-spacing: -.65px; color: #173e2d; }
+.brand-name span { color: #7d8b82; font-weight: 500; margin-left: 4px; }
+.topbar-right { display: flex; align-items: center; gap: 20px; }
+.pilot-label { color: #66776e; font-size: 12px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.pilot-label span, .status-pill span { width: 7px; height: 7px; border-radius: 100%; background: #48a878; display: inline-block; }
+.help-button { width: 30px; height: 30px; border: 1px solid #dfe8e1; background: white; color: #547060; border-radius: 50%; font-weight: 700; }
+.welcome-section { min-height: 356px; display: flex; align-items: center; justify-content: space-between; position: relative; overflow: hidden; border-bottom: 1px solid var(--line); }
+.welcome-copy { padding: 42px 0 50px; position: relative; z-index: 1; max-width: 600px; }
+.section-kicker, .eyebrow { color: var(--green); font-size: 10px; font-weight: 700; letter-spacing: 1.25px; margin: 0; }
+h1, h2, h3, p { margin-top: 0; }
+h1 { font: 800 clamp(39px, 5vw, 58px)/1.1 Segoe UI, Arial, sans-serif; letter-spacing: -2.7px; color: #163c2b; margin: 17px 0 16px; }
+h1 span { color: #36845b; }
+.welcome-text { color: #728077; font-size: 15px; line-height: 1.75; max-width: 410px; margin: 0; }
+.welcome-art { width: 350px; height: 270px; position: relative; margin-right: 5%; }
+.art-sun { position: absolute; width: 188px; height: 188px; border-radius: 50%; background: #edf5ee; top: 30px; left: 85px; }
+.art-page { position: absolute; border-radius: 11px; box-shadow: 0 14px 40px #174a3017; }
+.page-back { width: 128px; height: 166px; left: 118px; top: 52px; background: #dbeade; transform: rotate(11deg); }
+.page-front { width: 132px; height: 171px; left: 88px; top: 53px; background: white; border: 1px solid #e7eee8; padding: 28px 18px; transform: rotate(-5deg); }
+.page-front i { display: block; width: 79px; height: 6px; border-radius: 6px; background: #e1eae3; margin-bottom: 11px; }
+.page-front i:first-child { width: 50px; background: #5b9b72; }
+.page-front b { display: block; width: 52px; height: 26px; background: #e8f3e8; border-radius: 5px; margin-top: 18px; }
+.art-leaf { position: absolute; width: 33px; height: 65px; border-radius: 100% 0 100% 0; background: #76ad82; transform: rotate(-30deg); }
+.leaf-one { left: 44px; top: 151px; }.leaf-two { left: 57px; top: 188px; transform: rotate(27deg) scale(.75); background: #b5d1b8; }
+.areas-section { padding: 38px 0 34px; }
+.section-heading { display: flex; align-items: end; justify-content: space-between; margin-bottom: 21px; }
+.section-heading h2 { font: 700 23px Segoe UI, Arial, sans-serif; letter-spacing: -.8px; margin: 8px 0 0; color: #1a3b2c; }
+.section-aside { color: #87938a; font-size: 12px; margin: 0 0 2px; }
+.area-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 15px; }
+.area-card { min-height: 186px; border: 1px solid #e5ece6; border-radius: 13px; padding: 20px 20px 17px; background: white; display: flex; flex-direction: column; align-items: flex-start; box-shadow: 0 4px 15px #19332805; }
+.area-icon { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 11px; font-size: 18px; font-weight: 700; margin-bottom: 15px; }
+.area-icon.forest { color: #176b45; background: #e8f3eb; }.area-icon.mint { color: #3b9270; background: #e7f5f0; }.area-icon.gold { color: #ba8541; background: #fbf2e4; }
+.eyebrow { font-size: 9px; letter-spacing: 1px; color: #87948b; margin-bottom: 7px; }
+.area-card h3 { font: 700 15px Segoe UI, Arial, sans-serif; color: #213d30; margin: 0 0 7px; }
+.card-description { font-size: 11.5px; line-height: 1.6; color: #7c8981; margin: 0 0 14px; max-width: 250px; }
+.status-pill { margin-top: auto; display: inline-flex; align-items: center; gap: 6px; border-radius: 20px; background: #f5f8f5; color: #68796e; padding: 5px 9px; font-size: 9px; font-weight: 600; }
+.status-pill span { width: 5px; height: 5px; }
+.foundation-note { display: flex; align-items: center; gap: 14px; border-radius: 12px; background: #f0f6f0; padding: 17px 19px; margin: 2px 0 36px; }
+.foundation-icon { flex: 0 0 auto; width: 31px; height: 31px; display: grid; place-items: center; border-radius: 50%; background: white; color: var(--green); font-weight: 700; }
+.foundation-note h2 { font: 700 12px Segoe UI, Arial, sans-serif; margin: 0 0 4px; color: #244b35; }.foundation-note p { font-size: 10.5px; color: #75857a; margin: 0; }
+.foundation-tag { margin-left: auto; color: #658272; font-size: 9px; letter-spacing: .6px; font-weight: 700; white-space: nowrap; }
+.footer { border-top: 1px solid var(--line); min-height: 54px; display: flex; justify-content: space-between; align-items: center; color: #91a097; font-size: 10px; }
+@media (max-width: 760px) { .page-shell { padding: 0 22px; }.welcome-section { min-height: 330px; }.welcome-art { position: absolute; opacity: .35; right: -100px; }.welcome-copy { max-width: 100%; }.area-grid { grid-template-columns: 1fr; }.area-card { min-height: 160px; }.section-aside { display: none; }.foundation-tag { display: none; } }
+@media (max-width: 420px) { .page-shell { padding: 0 16px; }.topbar { height: 68px; }.pilot-label { display: none; }h1 { font-size: 42px; }.welcome-text { font-size: 14px; }.footer { font-size: 9px; } }
