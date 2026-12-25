@@ -25,6 +25,6 @@ School-owned records must be scoped to a school and protected by PostgreSQL Row 
 
 ## Development status
 
-The application scaffold and local Supabase configuration are in place. Dependencies are installed and the production build passes. The Supabase CLI link is recorded for project `pyboxohxkxqboekuvdms`; no migrations or database changes have been run. Netlify is not connected and nothing has been deployed.
+The KS-branded application shell, Supabase sign-in path, school-domain access lookup, role/permission utilities, student register and local-only tenant foundation migration are implemented in progress. `npm test` and `npm run build` pass. Local demo mode is enabled in the ignored `.env.local` file. The Supabase CLI link is recorded for project `pyboxohxkxqboekuvdms`; the migration has not been applied to the remote database. Netlify is not connected and nothing has been deployed.
 
 See [docs/DEVELOPMENT_PLAN.md](docs/DEVELOPMENT_PLAN.md) for the architecture and implementation sequence.
