@@ -51,9 +51,9 @@ export function StudentsPage({ schoolId, canManage, assignedClassLabel, assigned
     try {
       const records = await listStudents(schoolId)
       if (assignedTeacherName) {
-        const teacherKey = assignedTeacherName.replace(/^(mr|mrs|ms|dr)\.?\s+/i, '').trim().toLowerCase()
         const scopes = await listTeacherAssignments(schoolId)
-        const assignedClasses = scopes.filter((scope) => scope.teacherName.trim().toLowerCase() === teacherKey).map((scope) => scope.classLabel)
+        // The teacher_assignments RLS policy already returns only this signed-in teacher's scopes.
+        const assignedClasses = scopes.map((scope) => scope.classLabel)
         setStudents(records.filter((student) => assignedClasses.some((classLabel) => sameClass(student.classLabel, classLabel))))
       } else setStudents(assignedClassLabel ? records.filter((student) => sameClass(student.classLabel, assignedClassLabel)) : records)
     }
@@ -65,15 +65,16 @@ export function StudentsPage({ schoolId, canManage, assignedClassLabel, assigned
     let active = true
     void refresh()
     if (!canManage) return () => { active = false }
-    Promise.all([listClassArms(schoolId), listSessions(schoolId), listTerms(schoolId)]).then(([arms, academicSessions, academicTerms]) => {
+    Promise.all([listClassArms(schoolId), listSessions(schoolId), listTerms(schoolId), listTeacherAssignments(schoolId)]).then(([arms, academicSessions, academicTerms, assignments]) => {
       if (!active) return
-      setClassArms(arms)
+      const assignedArmIds = assignedTeacherName ? new Set(assignments.map((item) => item.classArmId)) : null
+      setClassArms(assignedArmIds ? arms.filter((arm) => assignedArmIds.has(arm.id)) : arms)
       setSessions(academicSessions)
       setTerms(academicTerms)
       setCatalogError('')
     }).catch(() => { if (active) setCatalogError('Class arms or academic sessions are not available yet.') })
     return () => { active = false }
-  }, [canManage, schoolId])
+  }, [assignedTeacherName, canManage, schoolId])
 
   const filtered = useMemo(() => students.filter((student) => {
     const matchFilter = filter === 'all' || student.status === filter

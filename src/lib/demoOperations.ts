@@ -153,7 +153,7 @@ export function saveDemoPlatformState(state: DemoPlatformState) {
 
 export function demoRoleCan(role: RoleKey, permission: string): boolean {
   if (role === 'platform_super_admin') return permission.startsWith('platform.')
-  const fullSchoolRoles: RoleKey[] = ['school_proprietor', 'management']
+  const fullSchoolRoles: RoleKey[] = ['school_proprietor', 'management', 'principal']
   if (fullSchoolRoles.includes(role)) return permission.startsWith('school.') || permission.startsWith('students.') || permission.startsWith('staff.') || permission.startsWith('academics.') || permission.startsWith('assignments.') || (permission.startsWith('results.') && permission !== 'results.enter_assigned') || permission.startsWith('finance.') || permission.startsWith('announcements.') || permission.startsWith('resources.') || permission.startsWith('reports.')
   const grants: Partial<Record<RoleKey, string[]>> = {
     principal: ['school.dashboard.read','school.roles.manage','school.settings.manage','students.read','students.manage','staff.read','staff.manage','academics.read','academics.manage','assignments.read_assigned','assignments.manage_assigned','results.read_published','results.review','results.approve','results.publish','finance.read','announcements.read','announcements.manage','resources.read','resources.manage','reports.read'],

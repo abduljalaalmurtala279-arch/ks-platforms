@@ -46,7 +46,7 @@ export function Sidebar({ workspace, pathname, onNavigate, schoolName, displayNa
           ))}
         </nav>
         <div className="sidebar-bottom">
-          <div className="sidebar-help"><span className="help-orb">?</span><div><strong>Need a hand?</strong><small>Visit the help centre</small></div><Icon name="arrow" size={15} /></div>
+          <a className="sidebar-help" href="https://wa.me/2349014790093" target="_blank" rel="noreferrer"><span className="help-orb">?</span><div><strong>Need a hand?</strong><small>Contact KS Core support</small></div><Icon name="arrow" size={15} /></a>
           <div className="sidebar-user"><div className="user-avatar">{displayName.trim().split(/\s+/).slice(0,2).map((part) => part[0]).join('').toUpperCase()}</div><div className="user-copy"><strong>{displayName}</strong><small>{role.replaceAll('_',' ')}</small></div><button className="more-button" aria-label="Account options"><Icon name="more" size={17} /></button></div>
         </div>
       </aside>

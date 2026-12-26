@@ -39,6 +39,7 @@ export const workspaceItems: Record<Workspace, NavItem[]> = {
   student: [
     { key: 'dashboard', label: 'My dashboard', icon: 'grid', path: '/portal' },
     { key: 'profile', label: 'My profile', icon: 'user', path: '/portal/profile', group: 'MY LEARNING' },
+    { key: 'finance', label: 'My fees & payments', icon: 'wallet', path: '/portal/finance' },
     { key: 'subjects', label: 'My subjects', icon: 'book', path: '/portal/subjects' },
     { key: 'assignments', label: 'My assignments', icon: 'tasks', path: '/portal/assignments' },
     { key: 'results', label: 'My results', icon: 'chart', path: '/portal/results' },

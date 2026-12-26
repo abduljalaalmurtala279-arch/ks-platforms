@@ -26,10 +26,11 @@ const SchoolBrandingPage = lazy(() => import('../features/school-dashboard/Schoo
 type AppAccess = { role: RoleKey; schoolId: string; schoolName: string; displayName: string; canManageStudents: boolean; canManageAcademics: boolean; canManageStaff: boolean; canManageSettings: boolean; permissions: string[] }
 
 const demoNames: Record<RoleKey, string> = {
-  platform_super_admin: 'Platform Admin', school_proprietor: 'School Proprietor', management: 'School Management',
-  principal: 'Principal', vice_principal: 'Vice Principal', bursar_accountant: 'Bursar / Accountant',
+  platform_super_admin: 'Platform Admin', school_proprietor: 'School Proprietor', management: 'School Proprietor',
+  principal: 'School Proprietor', vice_principal: 'Vice Principal', bursar_accountant: 'Bursar / Accountant',
   teacher: 'Mr. Chinedu Okoro', administrative_staff: 'Administrative Staff', student: 'Amina Yusuf',
 }
+const demoRoleOptions = roleKeys.filter((key) => key !== 'management' && key !== 'principal')
 
 function basePath(workspace: Workspace) {
   return workspace === 'platform' ? '/platform' : workspace === 'student' ? '/portal' : '/school'
@@ -40,7 +41,8 @@ export default function App() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [demoRole, setDemoRole] = useState<RoleKey>(() => {
     const stored = window.localStorage.getItem('ks.demo.role')
-    return roleKeys.find((role) => role === stored) ?? 'management'
+    const role = roleKeys.find((item) => item === stored)
+    return role === 'management' || role === 'principal' ? 'school_proprietor' : role ?? 'school_proprietor'
   })
   const [demoTenant, setDemoTenant] = useState<DemoTenant>(loadCurrentDemoTenant)
   const [sessionUser, setSessionUser] = useState<User | null>(null)
@@ -109,7 +111,16 @@ export default function App() {
     setAuthError('')
     setAuthLoading(true)
     try {
-      const { data, error } = await requireSupabase().auth.signInWithPassword({ email: email.trim(), password })
+      let loginEmail = email.trim()
+      if (!loginEmail.includes('@')) {
+        const username = loginEmail.toLowerCase()
+        if (!/^[a-z][a-z0-9._-]{2,31}$/.test(username)) throw new Error('Enter your school email or a valid teacher username.')
+        const { data: resolved, error: resolveError } = await requireSupabase().rpc('resolve_school_for_host', { p_host: window.location.hostname })
+        const tenant = Array.isArray(resolved) ? resolved[0] : resolved
+        if (resolveError || !tenant?.school_id) throw new Error('Teacher username sign-in must be opened on your school’s website.')
+        loginEmail = `${username}.${String(tenant.school_id).replaceAll('-', '')}@staff.kscore.invalid`
+      }
+      const { data, error } = await requireSupabase().auth.signInWithPassword({ email: loginEmail, password })
       if (error) throw error
       setSessionUser(data.user)
     } catch (error) {
@@ -127,7 +138,7 @@ export default function App() {
 
   if (demoMode) {
     if (pathname === '/') return <PublicLandingPage onNavigate={navigate} />
-    if (pathname === '/register-school') return <SchoolRegistrationPage onBack={() => navigate('/')} onRegistered={(tenant) => { saveCurrentDemoTenant(tenant); setDemoTenant(tenant); setDemoRole('management'); window.localStorage.setItem('ks.demo.role', 'management'); navigate('/school') }} />
+    if (pathname === '/register-school') return <SchoolRegistrationPage onBack={() => navigate('/')} onRegistered={(tenant) => { saveCurrentDemoTenant(tenant); setDemoTenant(tenant); setDemoRole('school_proprietor'); window.localStorage.setItem('ks.demo.role', 'school_proprietor'); navigate('/school') }} />
     if (pathname === '/access') return <DemoAccessPage onBack={() => navigate('/')} onContinue={(tenant, role) => { saveCurrentDemoTenant(tenant); setDemoTenant(tenant); setDemoRole(role); window.localStorage.setItem('ks.demo.role', role); navigate(basePath(workspaceForRole(role))) }} />
     if (pathname.startsWith('/site/')) {
       const slug = decodeURIComponent(pathname.slice('/site/'.length)).split('/')[0]
@@ -138,7 +149,7 @@ export default function App() {
     const workspace = workspaceForRole(demoRole)
     const prefix = basePath(workspace)
     const normalizedPath = pathname.startsWith(prefix) ? pathname : prefix
-    return <AppShell workspace={workspace} pathname={normalizedPath} role={demoRole} schoolId={demoTenant.schoolId} schoolName={demoTenant.name} displayName={demoNames[demoRole]} canManageStudents={!['student', 'teacher', 'bursar_accountant'].includes(demoRole)} canManageAcademics={!['student', 'teacher', 'bursar_accountant'].includes(demoRole)} canManageStaff={!['student', 'teacher', 'bursar_accountant'].includes(demoRole)} canManageSettings={!['student', 'teacher', 'bursar_accountant'].includes(demoRole)} permissions={[]} mobileNavOpen={mobileNavOpen} setMobileNavOpen={setMobileNavOpen} onNavigate={navigate} onSignOut={() => { setDemoRole('management'); window.localStorage.setItem('ks.demo.role', 'management'); navigate('/access') }} demoRole={demoRole} onDemoRoleChange={(role) => { setDemoRole(role); window.localStorage.setItem('ks.demo.role', role); navigate(basePath(workspaceForRole(role))) }} />
+    return <AppShell workspace={workspace} pathname={normalizedPath} role={demoRole} schoolId={demoTenant.schoolId} schoolName={demoTenant.name} displayName={demoNames[demoRole]} canManageStudents={!['student', 'bursar_accountant'].includes(demoRole)} canManageAcademics={!['student', 'teacher', 'bursar_accountant'].includes(demoRole)} canManageStaff={!['student', 'teacher', 'bursar_accountant'].includes(demoRole)} canManageSettings={!['student', 'teacher', 'bursar_accountant'].includes(demoRole)} permissions={[]} mobileNavOpen={mobileNavOpen} setMobileNavOpen={setMobileNavOpen} onNavigate={navigate} onSignOut={() => { setDemoRole('school_proprietor'); window.localStorage.setItem('ks.demo.role', 'school_proprietor'); navigate('/access') }} demoRole={demoRole} onDemoRoleChange={(role) => { setDemoRole(role); window.localStorage.setItem('ks.demo.role', role); navigate(basePath(workspaceForRole(role))) }} />
   }
 
   if (pathname === '/') return <PublicLandingPage onNavigate={navigate} />
@@ -183,7 +194,7 @@ async function loadAccess(user: User): Promise<AppAccess | null> {
     schoolId: membership.school_id,
     schoolName: tenant.school_name,
     displayName: profileRow.display_name || user.email || 'School user',
-    canManageStudents: grants.includes('students.manage'),
+    canManageStudents: grants.includes('students.manage') || roleRow.role_key === 'teacher',
     canManageAcademics: grants.includes('academics.manage'),
     canManageStaff: grants.includes('staff.manage'),
     canManageSettings: grants.includes('school.settings.manage'),
@@ -218,7 +229,7 @@ function AppShell(props: {
     assignments: ['assignments.read_assigned','assignments.manage_assigned'], finance: ['finance.read','finance.manage'], results: ['results.read_published','results.enter_assigned','results.review','results.approve','results.publish'],
     announcements: ['announcements.read','announcements.manage'], resources: ['resources.read','resources.manage'], reports: ['reports.read'], roles: ['school.roles.manage'], settings: ['school.settings.manage'],
   }
-  const items = workspaceItems[workspace].filter((item) => workspace !== 'school' || (item.key === 'students' && !demoMode ? can('students.read') || can('students.manage') : (schoolItemPermissions[item.key] ?? []).some(can)))
+  const items = workspaceItems[workspace].filter((item) => workspace !== 'school' || ((item.key !== 'assignments' || role === 'teacher') && (item.key === 'students' && !demoMode ? can('students.read') || can('students.manage') : (schoolItemPermissions[item.key] ?? []).some(can))))
   const activeItem = items.find((item) => item.path === pathname) ?? items[0] ?? workspaceItems[workspace][0]
   const activeItemPath = items.some((item) => item.path === pathname) ? pathname : items[0]?.path ?? basePath(workspace)
   useEffect(() => { if (pathname !== activeItemPath) onNavigate(activeItemPath) }, [activeItemPath, onNavigate, pathname])
@@ -226,7 +237,7 @@ function AppShell(props: {
   return <div className={`app-frame workspace-${workspace}`} data-module={activeItem.key} data-palette={workspace === 'platform' ? platformTheme.palette : undefined} data-appearance={workspace === 'platform' ? platformTheme.appearance : schoolBranding?.appearance ?? 'system'} style={schoolThemeStyle}>
     <Sidebar workspace={workspace} pathname={activeItem.path} onNavigate={onNavigate} schoolName={schoolName} displayName={displayName} role={role} permissions={permissions} schoolLogoUrl={schoolBranding?.logoUrl ?? null} open={mobileNavOpen} onClose={() => setMobileNavOpen(false)} />
     <main className="main-area">
-      <header className="app-topbar"><div className="topbar-left"><button className="mobile-menu" aria-label="Open navigation" onClick={() => setMobileNavOpen(true)}><Icon name="menu" size={19} /></button><div className="breadcrumb"><span>{workspace === 'platform' ? 'Platform' : workspace === 'student' ? 'Student Portal' : schoolName}</span><Icon name="chevron" size={14} /><strong>{pageTitle(workspace, activeItem.path)}</strong></div></div><div className="topbar-actions">{demoMode && <span className="demo-badge"><i /> LOCAL DEMO</span>}{demoRole && onDemoRoleChange && <label className="demo-role"><span>Preview role</span><select value={demoRole} onChange={(event) => onDemoRoleChange(event.target.value as RoleKey)}>{roleKeys.map((key) => <option value={key} key={key}>{demoNames[key]}</option>)}</select></label>}<button className="topbar-icon" aria-label="Search"><Icon name="search" size={18} /></button><button className="topbar-icon notification-button" aria-label="Notifications"><Icon name="bell" size={18} /><i /></button><span className="topbar-divider" /><button className="profile-button" onClick={onSignOut} title="Sign out"><span className="profile-avatar">{initials(displayName)}</span><span className="profile-details"><strong>{displayName}</strong><small>{roleLabel(role)}</small></span><Icon name="logout" size={15} /></button></div></header>
+      <header className="app-topbar"><div className="topbar-left"><button className="mobile-menu" aria-label="Open navigation" onClick={() => setMobileNavOpen(true)}><Icon name="menu" size={19} /></button><div className="breadcrumb"><span>{workspace === 'platform' ? 'Platform' : workspace === 'student' ? 'Student Portal' : schoolName}</span><Icon name="chevron" size={14} /><strong>{pageTitle(workspace, activeItem.path)}</strong></div></div><div className="topbar-actions">{demoMode && <span className="demo-badge"><i /> LOCAL DEMO</span>}{demoRole && onDemoRoleChange && <label className="demo-role"><span>Preview role</span><select value={demoRoleOptions.some((candidate) => candidate === demoRole) ? demoRole : 'school_proprietor'} onChange={(event) => onDemoRoleChange(event.target.value as RoleKey)}>{demoRoleOptions.map((key) => <option value={key} key={key}>{demoNames[key]}</option>)}</select></label>}<button className="topbar-icon" aria-label="Open announcements" title="Open announcements" onClick={() => onNavigate(workspace === 'platform' ? '/platform/audit' : workspace === 'student' ? '/portal/announcements' : '/school/announcements')}><Icon name="bell" size={18} /></button><span className="topbar-divider" /><button className="profile-button" onClick={onSignOut} title="Sign out"><span className="profile-avatar">{initials(displayName)}</span><span className="profile-details"><strong>{displayName}</strong><small>{roleLabel(role)}</small></span><Icon name="logout" size={15} /></button></div></header>
       <div className="page-scroll" key={`${workspace}:${schoolId}:${activeItem.key}`}><Suspense fallback={<div className="page-content page-skeleton" role="status"><span className="skeleton-line skeleton-short" /><span className="skeleton-line skeleton-title" /><span className="skeleton-line skeleton-wide" /><div className="skeleton-grid"><i /><i /><i /><i /></div><span className="sr-only">Loading workspace.</span></div>}>{activeItem.key === 'design' && workspace === 'platform' ? <DesignSettingsPage onSaved={setPlatformTheme} /> : activeItem.key === 'settings' && workspace === 'school' ? <SchoolBrandingPage schoolId={schoolId} schoolName={schoolName} canManage={canManageSettings} onSaved={setSchoolBranding} onNavigate={onNavigate} /> : activeItem.key === 'dashboard' ? <DashboardPage workspace={workspace} schoolId={schoolId} schoolName={schoolName} displayName={displayName} role={role} permissions={permissions} onNavigate={onNavigate} /> : activeItem.key === 'students' && workspace === 'school' ? <StudentsPage schoolId={schoolId} canManage={canManageStudents} assignedTeacherName={role === 'teacher' ? displayName : undefined} /> : ['classes','subjects'].includes(activeItem.key) && workspace === 'school' ? <AcademicCatalogPage key={activeItem.key} schoolId={schoolId} canManage={canManageAcademics} initialTab={activeItem.key === 'subjects' ? 'subjects' : 'classes'} /> : activeItem.key === 'sessions' && workspace === 'school' ? <SessionsPage schoolId={schoolId} canManage={canManageAcademics} /> : activeItem.key === 'teacher-assignments' && workspace === 'school' ? <TeacherAssignmentsPage schoolId={schoolId} canManage={canManageAcademics} /> : activeItem.key === 'staff' && workspace === 'school' ? <StaffPage schoolId={schoolId} canManage={canManageStaff} onNavigate={onNavigate} /> : ['finance','results','announcements','resources','assignments','reports','roles','profile','subjects'].includes(activeItem.key) || workspace === 'platform' && ['schools','subscriptions','payments','reports','audit'].includes(activeItem.key) ? <OperationsPage pageKey={activeItem.key} workspace={workspace} role={role} schoolId={schoolId} schoolName={schoolName} displayName={displayName} permissions={permissions} onNavigate={onNavigate} /> : <ModulePage item={activeItem} workspace={workspace} schoolName={schoolName} />}</Suspense></div>
       <footer className="app-footer"><span>KS School Management Platform</span><span>Secure school workspace</span></footer>
     </main>
@@ -251,7 +262,7 @@ function LoginScreen(props: { email: string; password: string; error: string; co
   }, [configured])
   const primary = schoolBrand?.primaryColor ?? '#56616B'
   const loginStyle: CSSProperties = schoolBrand ? { '--brand-primary': primary, '--brand-primary-hover': primary, '--brand-ink': schoolBrand.secondaryColor ?? '#293139', '--brand-accent': schoolBrand.accentColor ?? '#9E7C45', '--brand-selected': `color-mix(in srgb, ${primary} 9%, white)` } as CSSProperties : {}
-  return <main className="login-screen" style={loginStyle}><section className="login-brand-panel"><a className="login-brand" href="/"><span className="brand-mark">{schoolBrand?.logoUrl ? <img src={schoolBrand.logoUrl} alt={`${schoolBrand.name} logo`} /> : 'KS'}</span><strong>{schoolBrand?.name ?? 'KS'} <span>{schoolBrand ? 'Student & school portal' : 'School Management'}</span></strong></a><div className="login-brand-copy"><p className="section-kicker">{schoolBrand ? 'SCHOOL ACCESS' : 'A BETTER SCHOOL DAY'}</p><h1>{schoolBrand ? `Welcome to ${schoolBrand.name}.` : <>Everything your school needs, <span>working together.</span></>}</h1><p>{schoolBrand ? 'Sign in with the account provided by your school.' : 'Connected school operations, results and student experiences in one secure workspace.'}</p></div>{!schoolBrand && <div className="login-abstract" aria-hidden="true"><div /><div /><div /></div>}<div className="login-brand-footer">{schoolBrand ? schoolBrand.name : 'Built for Nigerian schools'}</div></section><section className="login-form-side"><div className="login-form-wrap"><p className="section-kicker">SECURE ACCESS</p><h2>Sign in to your workspace</h2><p className="login-subtitle">Use the account provided by your school or platform administrator.</p><form onSubmit={onSubmit} className="login-form"><label className="field"><span>Email address</span><input type="email" autoComplete="username" required value={email} onChange={(event) => onEmail(event.target.value)} placeholder="you@school.edu.ng" /></label><label className="field"><span>Password</span><input type="password" autoComplete="current-password" required value={password} onChange={(event) => onPassword(event.target.value)} /></label>{error && <div className="notice notice-error" role="alert">{error}</div>}{!configured && <div className="notice notice-soft" role="status">Add the Supabase URL and publishable key to `.env.local` to enable sign-in.</div>}<button className="button button-primary login-submit" disabled={!configured}><span>Sign in securely</span><Icon name="arrow" size={16} /></button></form><div className="login-security"><Icon name="check" size={16} /><span>Your school's domain and membership determine the workspace you can access.</span></div></div><div className="login-footnote">Need access? Contact your school administrator.</div></section></main>
+  return <main className="login-screen" style={loginStyle}><section className="login-brand-panel"><a className="login-brand" href="/"><span className="brand-mark">{schoolBrand?.logoUrl ? <img src={schoolBrand.logoUrl} alt={`${schoolBrand.name} logo`} /> : 'KS'}</span><strong>{schoolBrand?.name ?? 'KS'} <span>{schoolBrand ? 'Student & school portal' : 'School Management'}</span></strong></a><div className="login-brand-copy"><p className="section-kicker">{schoolBrand ? 'SCHOOL ACCESS' : 'A BETTER SCHOOL DAY'}</p><h1>{schoolBrand ? `Welcome to ${schoolBrand.name}.` : <>Everything your school needs, <span>working together.</span></>}</h1><p>{schoolBrand ? 'Sign in with the account provided by your school.' : 'Connected school operations, results and student experiences in one secure workspace.'}</p></div>{!schoolBrand && <div className="login-abstract" aria-hidden="true"><div /><div /><div /></div>}<div className="login-brand-footer">{schoolBrand ? schoolBrand.name : 'Built for Nigerian schools'}</div></section><section className="login-form-side"><div className="login-form-wrap"><p className="section-kicker">SECURE ACCESS</p><h2>Sign in to your workspace</h2><p className="login-subtitle">Use the account provided by your school or platform administrator.</p><form onSubmit={onSubmit} className="login-form"><label className="field"><span>Email or teacher username</span><input type="text" autoComplete="username" required value={email} onChange={(event) => onEmail(event.target.value)} placeholder="Email or username on your school website" /></label><label className="field"><span>Password</span><input type="password" autoComplete="current-password" required value={password} onChange={(event) => onPassword(event.target.value)} /></label>{error && <div className="notice notice-error" role="alert">{error}</div>}{!configured && <div className="notice notice-soft" role="status">Add the Supabase URL and publishable key to `.env.local` to enable sign-in.</div>}<button className="button button-primary login-submit" disabled={!configured}><span>Sign in securely</span><Icon name="arrow" size={16} /></button></form><div className="login-security"><Icon name="check" size={16} /><span>Your school's domain and membership determine the workspace you can access.</span></div></div><div className="login-footnote">Need access? Contact your school administrator.</div></section></main>
 }
 
 function AccessPendingScreen({ error, onSignOut }: { error: string; onSignOut: () => void }) {
@@ -284,6 +295,7 @@ function ModulePage({ item, workspace, schoolName }: { item: NavItem; workspace:
 }
 
 function roleLabel(role: RoleKey) {
+  if (role === 'management' || role === 'principal') return 'School Proprietor'
   return role.replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase())
 }
 

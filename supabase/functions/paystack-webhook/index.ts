@@ -1,4 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { paystackPaymentMatches } from '../_shared/paymentAmount.ts'
 
 function equalHex(a: string, b: string) {
   if (a.length !== b.length) return false
@@ -31,10 +32,24 @@ Deno.serve(async (req) => {
   const verifyResponse = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`, { headers: { Authorization: `Bearer ${secret}` } })
   const verified = await verifyResponse.json().catch(() => null)
   const data = verified?.data
-  if (!verifyResponse.ok || !verified?.status || data?.status !== 'success' || Number(data.amount) !== Number(payment.amount_kobo) || data.currency !== payment.currency || data.metadata?.payment_id !== payment.id || data.metadata?.school_id !== payment.school_id || data.metadata?.invoice_id !== payment.invoice_id) {
+  if (!verifyResponse.ok || !verified?.status || !paystackPaymentMatches(data, {
+    reference,
+    amountKobo: Number(payment.amount_kobo),
+    currency: payment.currency,
+    paymentId: payment.id,
+    schoolId: payment.school_id,
+    invoiceId: payment.invoice_id,
+    studentId: payment.student_id,
+  })) {
     return new Response('Payment verification did not match the invoice', { status: 400 })
   }
-  const { error } = await admin.from('fee_payments').update({ status: 'verified', provider_transaction_id: data.id, verified_at: new Date().toISOString() }).eq('id', payment.id).eq('status', 'pending')
+  const { data: updated, error } = await admin.from('fee_payments').update({ status: 'verified', provider_transaction_id: data.id, verified_at: new Date().toISOString() }).eq('id', payment.id).eq('status', 'pending').select('id').maybeSingle()
   if (error) return new Response('Could not record verified payment', { status: 500 })
+  if (!updated) {
+    const { data: current, error: readError } = await admin.from('fee_payments').select('status').eq('id', payment.id).maybeSingle()
+    if (readError) return new Response('Could not confirm payment state', { status: 500 })
+    if (current?.status === 'verified') return new Response('Already processed', { status: 200 })
+    return new Response('Payment is not awaiting verification', { status: 409 })
+  }
   return new Response('Verified', { status: 200 })
 })
