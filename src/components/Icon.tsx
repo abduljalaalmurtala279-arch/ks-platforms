@@ -30,6 +30,8 @@ const paths: Record<string, string> = {
   filter: 'M4 6h16 M7 12h10 M10 18h4',
   check: 'm5 12 4 4L19 6',
   logout: 'M10 17l5-5-5-5 M15 12H3 M21 3v18',
+  eye: 'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
+  'eye-off': 'm3 3 18 18 M10.6 10.6a2 2 0 0 0 2.8 2.8 M9.9 5.2A10.7 10.7 0 0 1 12 5c6.4 0 10 7 10 7a17.4 17.4 0 0 1-3.1 3.8 M6.2 6.2C3.5 8 2 12 2 12s3.6 7 10 7a10 10 0 0 0 4-.8',
 }
 
 export function Icon({ name, size = 18, className = '' }: { name: string; size?: number; className?: string }) {

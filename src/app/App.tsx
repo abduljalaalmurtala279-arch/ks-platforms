@@ -136,6 +136,16 @@ export default function App() {
     navigate('/login')
   }
 
+  async function sendPasswordReset() {
+    setAuthError('')
+    if (!email.includes('@')) { setAuthError('Enter your account email first, then choose Forgot password.'); return }
+    try {
+      const { error } = await requireSupabase().auth.resetPasswordForEmail(email.trim(), { redirectTo: `${window.location.origin}/auth/reset-password` })
+      if (error) throw error
+      setAuthError(`If an account exists for ${email.trim()}, Supabase has sent a password reset link.`)
+    } catch (error) { setAuthError(error instanceof Error ? error.message : 'The reset email could not be sent.') }
+  }
+
   if (demoMode) {
     if (pathname === '/') return <PublicLandingPage onNavigate={navigate} />
     if (pathname === '/register-school') return <SchoolRegistrationPage onBack={() => navigate('/')} onRegistered={(tenant) => { saveCurrentDemoTenant(tenant); setDemoTenant(tenant); setDemoRole('school_proprietor'); window.localStorage.setItem('ks.demo.role', 'school_proprietor'); navigate('/school') }} />
@@ -154,8 +164,12 @@ export default function App() {
 
   if (pathname === '/') return <PublicLandingPage onNavigate={navigate} />
 
+  if (pathname === '/register-school') return <SchoolRegistrationPage onBack={() => navigate('/')} onRegistered={() => navigate('/login')} />
+
+  if (pathname === '/auth/reset-password') return <PasswordResetScreen onBack={() => navigate('/login')} />
+
   if (authLoading) return <div className="auth-loading"><span className="spinner" />Checking your secure school access…</div>
-  if (!sessionUser) return <LoginScreen email={email} password={password} error={authError} configured={supabaseConfigured} onEmail={setEmail} onPassword={setPassword} onSubmit={signIn} />
+  if (!sessionUser) return <LoginScreen email={email} password={password} error={authError} configured={supabaseConfigured} onEmail={setEmail} onPassword={setPassword} onSubmit={signIn} onForgotPassword={() => void sendPasswordReset()} />
   if (!access) return <AccessPendingScreen error={authError} onSignOut={signOut} />
 
   const workspace = workspaceForRole(access.role)
@@ -172,9 +186,20 @@ async function loadAccess(user: User): Promise<AppAccess | null> {
 
   const host = window.location.hostname.toLowerCase()
   const tenantQuery = await client.rpc('resolve_school_for_host', { p_host: host })
-  if (tenantQuery.error) throw new Error('This school domain is not connected yet. Open the portal from your school’s approved domain.')
-  const tenant = Array.isArray(tenantQuery.data) ? tenantQuery.data[0] : tenantQuery.data
-  if (!tenant?.school_id) throw new Error('This domain is not mapped to a school. Contact your school administrator.')
+  if (tenantQuery.error) throw new Error('The school access lookup is unavailable. Please try again.')
+  let tenant = Array.isArray(tenantQuery.data) ? tenantQuery.data[0] : tenantQuery.data
+  if (!tenant?.school_id) {
+    // A newly registered school may not have connected a custom domain yet.
+    // In that case, resolve only the signed-in user's own active membership.
+    const ownMemberships = await client.from('school_memberships').select('school_id').eq('user_id', user.id).eq('status', 'active').limit(2)
+    if (ownMemberships.error) throw new Error('Your school membership could not be checked. Please try again.')
+    if (ownMemberships.data?.length === 1) {
+      const ownSchool = await client.from('schools').select('id, name, status').eq('id', ownMemberships.data[0].school_id).maybeSingle()
+      if (ownSchool.error) throw new Error('Your new school workspace could not be loaded.')
+      if (ownSchool.data) tenant = { school_id: ownSchool.data.id, school_name: ownSchool.data.name, school_status: ownSchool.data.status }
+    }
+  }
+  if (!tenant?.school_id) throw new Error('This domain is not mapped to a school and your account has no single active school. Contact KS Core support.')
 
   const membershipQuery = await client.from('school_memberships').select('school_id, roles!inner(role_key), profiles!inner(display_name)').eq('school_id', tenant.school_id).eq('user_id', user.id).eq('status', 'active').maybeSingle()
   if (membershipQuery.error) throw new Error('Your school membership could not be checked. Contact your school administrator.')
@@ -244,8 +269,9 @@ function AppShell(props: {
   </div>
 }
 
-function LoginScreen(props: { email: string; password: string; error: string; configured: boolean; onEmail: (value: string) => void; onPassword: (value: string) => void; onSubmit: (event: FormEvent<HTMLFormElement>) => void }) {
-  const { email, password, error, configured, onEmail, onPassword, onSubmit } = props
+function LoginScreen(props: { email: string; password: string; error: string; configured: boolean; onEmail: (value: string) => void; onPassword: (value: string) => void; onSubmit: (event: FormEvent<HTMLFormElement>) => void; onForgotPassword: () => void }) {
+  const { email, password, error, configured, onEmail, onPassword, onSubmit, onForgotPassword } = props
+  const [showPassword, setShowPassword] = useState(false)
   const [schoolBrand, setSchoolBrand] = useState<{ name: string; logoUrl: string | null; primaryColor: string | null; secondaryColor: string | null; accentColor: string | null } | null>(null)
   useEffect(() => {
     const client = supabase
@@ -262,7 +288,31 @@ function LoginScreen(props: { email: string; password: string; error: string; co
   }, [configured])
   const primary = schoolBrand?.primaryColor ?? '#56616B'
   const loginStyle: CSSProperties = schoolBrand ? { '--brand-primary': primary, '--brand-primary-hover': primary, '--brand-ink': schoolBrand.secondaryColor ?? '#293139', '--brand-accent': schoolBrand.accentColor ?? '#9E7C45', '--brand-selected': `color-mix(in srgb, ${primary} 9%, white)` } as CSSProperties : {}
-  return <main className="login-screen" style={loginStyle}><section className="login-brand-panel"><a className="login-brand" href="/"><span className="brand-mark">{schoolBrand?.logoUrl ? <img src={schoolBrand.logoUrl} alt={`${schoolBrand.name} logo`} /> : 'KS'}</span><strong>{schoolBrand?.name ?? 'KS'} <span>{schoolBrand ? 'Student & school portal' : 'School Management'}</span></strong></a><div className="login-brand-copy"><p className="section-kicker">{schoolBrand ? 'SCHOOL ACCESS' : 'A BETTER SCHOOL DAY'}</p><h1>{schoolBrand ? `Welcome to ${schoolBrand.name}.` : <>Everything your school needs, <span>working together.</span></>}</h1><p>{schoolBrand ? 'Sign in with the account provided by your school.' : 'Connected school operations, results and student experiences in one secure workspace.'}</p></div>{!schoolBrand && <div className="login-abstract" aria-hidden="true"><div /><div /><div /></div>}<div className="login-brand-footer">{schoolBrand ? schoolBrand.name : 'Built for Nigerian schools'}</div></section><section className="login-form-side"><div className="login-form-wrap"><p className="section-kicker">SECURE ACCESS</p><h2>Sign in to your workspace</h2><p className="login-subtitle">Use the account provided by your school or platform administrator.</p><form onSubmit={onSubmit} className="login-form"><label className="field"><span>Email or teacher username</span><input type="text" autoComplete="username" required value={email} onChange={(event) => onEmail(event.target.value)} placeholder="Email or username on your school website" /></label><label className="field"><span>Password</span><input type="password" autoComplete="current-password" required value={password} onChange={(event) => onPassword(event.target.value)} /></label>{error && <div className="notice notice-error" role="alert">{error}</div>}{!configured && <div className="notice notice-soft" role="status">Add the Supabase URL and publishable key to `.env.local` to enable sign-in.</div>}<button className="button button-primary login-submit" disabled={!configured}><span>Sign in securely</span><Icon name="arrow" size={16} /></button></form><div className="login-security"><Icon name="check" size={16} /><span>Your school's domain and membership determine the workspace you can access.</span></div></div><div className="login-footnote">Need access? Contact your school administrator.</div></section></main>
+  return <main className="login-screen" style={loginStyle}><section className="login-brand-panel"><a className="login-brand" href="/"><span className="brand-mark">{schoolBrand?.logoUrl ? <img src={schoolBrand.logoUrl} alt={`${schoolBrand.name} logo`} /> : 'KS'}</span><strong>{schoolBrand?.name ?? 'KS'} <span>{schoolBrand ? 'Student & school portal' : 'School Management'}</span></strong></a><div className="login-brand-copy"><p className="section-kicker">{schoolBrand ? 'SCHOOL ACCESS' : 'A BETTER SCHOOL DAY'}</p><h1>{schoolBrand ? `Welcome to ${schoolBrand.name}.` : <>Everything your school needs, <span>working together.</span></>}</h1><p>{schoolBrand ? 'Sign in with the account provided by your school.' : 'Connected school operations, results and student experiences in one secure workspace.'}</p></div>{!schoolBrand && <div className="login-abstract" aria-hidden="true"><div /><div /><div /></div>}<div className="login-brand-footer">{schoolBrand ? schoolBrand.name : 'Built for Nigerian schools'}</div></section><section className="login-form-side"><div className="login-form-wrap"><p className="section-kicker">SECURE ACCESS</p><h2>Sign in to your workspace</h2><p className="login-subtitle">Use the account provided by your school or platform administrator.</p><form onSubmit={onSubmit} className="login-form"><label className="field"><span>Email or teacher username</span><input type="text" autoComplete="username" required value={email} onChange={(event) => onEmail(event.target.value)} placeholder="Email or username on your school website" /></label><label className="field"><span>Password</span><span className="password-control"><input type={showPassword ? 'text' : 'password'} autoComplete="current-password" required value={password} onChange={(event) => onPassword(event.target.value)} /><button type="button" className="password-toggle" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword((visible) => !visible)}><Icon name={showPassword ? 'eye-off' : 'eye'} size={17} /></button></span><button type="button" className="text-link forgot-password" onClick={onForgotPassword}>Forgot password?</button></label>{error && <div className="notice notice-soft" role="status">{error}</div>}{!configured && <div className="notice notice-soft" role="status">Add the Supabase URL and publishable key to `.env.local` to enable sign-in.</div>}<button className="button button-primary login-submit" disabled={!configured}><span>Sign in securely</span><Icon name="arrow" size={16} /></button></form><div className="login-security"><Icon name="check" size={16} /><span>Your school's domain and membership determine the workspace you can access.</span></div></div><div className="login-footnote">Need access? Contact your school administrator.</div></section></main>
+}
+
+function PasswordResetScreen({ onBack }: { onBack: () => void }) {
+  const [password, setPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
+  const [showConfirm, setShowConfirm] = useState(false)
+  const [message, setMessage] = useState('')
+  const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setError(''); setMessage('')
+    if (password.length < 10) { setError('Choose a password with at least 10 characters.'); return }
+    if (password !== confirmPassword) { setError('The passwords do not match.'); return }
+    setSaving(true)
+    try {
+      const { error: updateError } = await requireSupabase().auth.updateUser({ password })
+      if (updateError) throw updateError
+      setMessage('Your password has been updated. You can now sign in with the new password.')
+      await requireSupabase().auth.signOut()
+    } catch (updateError) { setError(updateError instanceof Error ? updateError.message : 'The password could not be updated. Request a fresh reset link and try again.') }
+    finally { setSaving(false) }
+  }
+  return <main className="public-form-page"><header className="public-header"><a href="/" className="public-brand"><img className="ks-core-logo" src="/ks-core-logo.png" alt="KS Core — School Management Platform" /></a></header><section className="access-demo-card password-reset-card"><p className="section-kicker">ACCOUNT SECURITY</p><h1>Choose a new password</h1><p>Use the password reset link sent to your account email.</p><form className="public-registration-form" onSubmit={(event) => void submit(event)}><label className="field"><span>New password</span><span className="password-control"><input required minLength={10} autoComplete="new-password" type={showPassword ? 'text' : 'password'} value={password} onChange={(event) => setPassword(event.target.value)} /><button type="button" className="password-toggle" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword((visible) => !visible)}><Icon name={showPassword ? 'eye-off' : 'eye'} size={17} /></button></span></label><label className="field"><span>Confirm new password</span><span className="password-control"><input required minLength={10} autoComplete="new-password" type={showConfirm ? 'text' : 'password'} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} /><button type="button" className="password-toggle" aria-label={showConfirm ? 'Hide confirmation password' : 'Show confirmation password'} onClick={() => setShowConfirm((visible) => !visible)}><Icon name={showConfirm ? 'eye-off' : 'eye'} size={17} /></button></span></label>{error && <div className="notice notice-error" role="alert">{error}</div>}{message && <div className="notice notice-success" role="status">{message}</div>}<button className="button button-primary public-register-submit" disabled={saving || !supabaseConfigured}>{saving ? 'Updating password…' : 'Update password'}</button></form><button type="button" className="text-link reset-back" onClick={onBack}>Return to sign in</button></section></main>
 }
 
 function AccessPendingScreen({ error, onSignOut }: { error: string; onSignOut: () => void }) {
