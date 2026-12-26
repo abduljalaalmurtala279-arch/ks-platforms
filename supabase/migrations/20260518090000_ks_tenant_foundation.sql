@@ -5,9 +5,9 @@ create extension if not exists pgcrypto;
 
 create type public.school_status as enum ('trial', 'active', 'renewal_required', 'suspended');
 create type public.membership_status as enum ('invited', 'active', 'suspended');
-create type public.student_status as enum ('active', 'inactive', 'withdrawn');
-create type public.student_pathway as enum ('general', 'science', 'arts');
-create type public.subject_category as enum ('general', 'science', 'arts', 'shared');
+create type public.student_status as enum ('active', 'inactive');
+create type public.student_pathway as enum ('general', 'science', 'arts', 'commerce');
+create type public.subject_category as enum ('general', 'science', 'arts', 'commerce', 'shared');
 
 create table public.schools (
   id uuid primary key default gen_random_uuid(),
@@ -129,9 +129,14 @@ create unique index terms_one_current_idx on public.terms(school_id,academic_ses
 
 create table public.classes (
   id uuid primary key default gen_random_uuid(), school_id uuid not null references public.schools(id) on delete cascade,
-  name text not null check (name in ('JSS1','JSS2','JSS3','SS1','SS2','SS3')),
-  level text generated always as (case when name like 'JSS%' then 'junior_secondary' else 'senior_secondary' end) stored,
-  sort_order smallint not null check (sort_order between 1 and 6), created_at timestamptz not null default now(),
+  name text not null check (name in ('Playgroup','Creche','Nursery 1','Nursery 2','Nursery 3','Nursery 4','Nursery 5','Primary 1','Primary 2','Primary 3','Primary 4','Primary 5','Primary 6','JSS1','JSS2','JSS3','SS1','SS2','SS3')),
+  level text generated always as (
+    case when name in ('Playgroup','Creche','Nursery 1','Nursery 2','Nursery 3','Nursery 4','Nursery 5') then 'early_years'
+      when name like 'Primary %' then 'primary'
+      when name like 'JSS%' then 'junior_secondary'
+      else 'senior_secondary' end
+  ) stored,
+  sort_order smallint not null check (sort_order between 1 and 19), created_at timestamptz not null default now(),
   unique(school_id,name), unique(school_id,sort_order), unique(school_id,id)
 );
 
@@ -312,8 +317,8 @@ begin
   if not public.has_school_permission(p_school_id,'students.manage') then
     raise exception 'Not permitted to change student pathway' using errcode = '42501';
   end if;
-  if p_new_pathway not in ('science','arts') then
-    raise exception 'A senior secondary pathway must be Science or Arts' using errcode = '22023';
+  if p_new_pathway not in ('science','arts','commerce') then
+    raise exception 'A senior secondary pathway must be Science, Arts, or Commerce' using errcode = '22023';
   end if;
   if length(trim(coalesce(p_reason,''))) < 8 then
     raise exception 'Provide a reason of at least 8 characters' using errcode = '22023';
@@ -398,8 +403,10 @@ create policy subjects_read on public.subjects for select to authenticated using
 ));
 create policy subjects_manage on public.subjects for all to authenticated using (public.has_school_permission(school_id,'academics.manage') and not public.has_school_role(school_id,'teacher')) with check (public.has_school_permission(school_id,'academics.manage') and not public.has_school_role(school_id,'teacher'));
 create policy class_subjects_read on public.class_subjects for select to authenticated using (((public.has_school_permission(school_id,'academics.read') or public.has_school_permission(school_id,'academics.manage')) and not public.has_school_role(school_id,'teacher')) or exists (
-  select 1 from public.teacher_assignments ta join public.staff st on st.school_id = ta.school_id and st.id = ta.staff_id
-  where ta.school_id = class_subjects.school_id and ta.class_id = class_subjects.class_id and ta.subject_id = class_subjects.subject_id and ta.is_active and st.user_id = (select auth.uid()) and st.is_teacher and st.employment_status = 'active'
+  select 1 from public.teacher_assignments ta
+  join public.class_arms ca on ca.school_id = ta.school_id and ca.id = ta.class_arm_id
+  join public.staff st on st.school_id = ta.school_id and st.id = ta.staff_id
+  where ta.school_id = class_subjects.school_id and ca.class_id = class_subjects.class_id and ta.subject_id = class_subjects.subject_id and ta.is_active and st.user_id = (select auth.uid()) and st.is_teacher and st.employment_status = 'active'
 ));
 create policy class_subjects_manage on public.class_subjects for all to authenticated using (public.has_school_permission(school_id,'academics.manage') and not public.has_school_role(school_id,'teacher')) with check (public.has_school_permission(school_id,'academics.manage') and not public.has_school_role(school_id,'teacher'));
 create policy staff_read on public.staff for select to authenticated using (public.has_school_permission(school_id,'staff.read') or public.has_school_permission(school_id,'staff.manage') or (user_id = (select auth.uid()) and public.is_school_member(school_id)));
