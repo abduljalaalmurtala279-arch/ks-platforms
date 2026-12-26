@@ -1,5 +1,5 @@
-export type AllocationPathway = 'science' | 'arts' | null
-export type StudentAcademicPathway = 'general' | 'science' | 'arts' | null
+export type AllocationPathway = 'science' | 'arts' | 'commerce' | null
+export type StudentAcademicPathway = 'general' | 'science' | 'arts' | 'commerce' | null
 
 export type SubjectAllocation = {
   id: string
@@ -12,7 +12,7 @@ export type SubjectAllocation = {
 
 export function allocationLanes(className: string): AllocationPathway[] {
   return className.trim().toUpperCase().startsWith('SS')
-    ? [null, 'science', 'arts']
+    ? [null, 'science', 'arts', 'commerce']
     : [null]
 }
 

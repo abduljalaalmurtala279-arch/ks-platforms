@@ -1,15 +1,15 @@
 import { useEffect, useState } from 'react'
-import { PageIntro } from '../dashboard/DashboardPage'
+import { PageIntro } from '../../components/PageIntro'
 import { Icon } from '../../components/Icon'
 import { demoMode } from '../../lib/supabase'
 import { loadPlatformThemeSettings, savePlatformThemeSettings } from '../../lib/themeRepository'
-import { palettes, semanticColors, type AppearanceMode, type PaletteId, type ThemeSettings } from '../../lib/theme'
+import { defaultThemeSettings, palettes, semanticColors, type AppearanceMode, type PaletteId, type ThemeSettings } from '../../lib/theme'
 
 type Props = { onSaved: (settings: ThemeSettings) => void }
-const paletteIds: PaletteId[] = ['graphite-cobalt','charcoal-teal','navy-gold']
+const paletteIds: PaletteId[] = ['forest-green','graphite-cobalt','charcoal-teal','navy-gold']
 
 export function DesignSettingsPage({ onSaved }: Props) {
-  const [settings, setSettings] = useState<ThemeSettings>({ palette: 'navy-gold', appearance: 'system' })
+  const [settings, setSettings] = useState<ThemeSettings>(defaultThemeSettings)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -36,7 +36,7 @@ export function DesignSettingsPage({ onSaved }: Props) {
       const palette = palettes[id]
       const selected = settings.palette === id
       return <article className={`palette-option ${selected ? 'palette-option-selected' : ''}`} key={id}>
-        <button className="palette-select" aria-pressed={selected} onClick={() => { setSettings({ ...settings, palette: id }); setSuccess('') }}><span className={`palette-radio ${selected ? 'checked' : ''}`}>{selected && <Icon name="check" size={12} />}</span><span><strong>{palette.label}</strong><small>{palette.description}</small></span>{id === 'navy-gold' && <em>KS initial default</em>}</button>
+        <button className="palette-select" aria-pressed={selected} onClick={() => { setSettings({ ...settings, palette: id }); setSuccess('') }}><span className={`palette-radio ${selected ? 'checked' : ''}`}>{selected && <Icon name="check" size={12} />}</span><span><strong>{palette.label}</strong><small>{palette.description}</small></span>{id === 'forest-green' && <em>KS default</em>}</button>
         <PalettePreview paletteId={id} />
       </article>
     })}</div>

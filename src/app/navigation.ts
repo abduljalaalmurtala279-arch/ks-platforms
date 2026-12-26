@@ -33,6 +33,7 @@ export const workspaceItems: Record<Workspace, NavItem[]> = {
     { key: 'announcements', label: 'Announcements', icon: 'megaphone', path: '/school/announcements' },
     { key: 'resources', label: 'Resources', icon: 'folder', path: '/school/resources' },
     { key: 'reports', label: 'Reports & analytics', icon: 'report', path: '/school/reports', group: 'ADMINISTRATION' },
+    { key: 'roles', label: 'Roles & permissions', icon: 'lock', path: '/school/roles' },
     { key: 'settings', label: 'School settings', icon: 'settings', path: '/school/settings' },
   ],
   student: [

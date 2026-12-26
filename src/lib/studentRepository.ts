@@ -3,7 +3,7 @@ import { listClassArms, listSessions } from './schoolCatalog'
 import { validatePathwayChange, type StudentPathwayHistory, type SubjectPathway } from './pathway'
 
 export type StudentStatus = 'active' | 'inactive' | 'withdrawn'
-export type StudentPathway = 'general' | 'science' | 'arts' | null
+export type StudentPathway = 'general' | 'science' | 'arts' | 'commerce' | null
 
 export type StudentRecord = {
   id: string
@@ -21,6 +21,7 @@ export type StudentRecord = {
   classArmId: string | null
   classLabel: string
   academicSessionId: string | null
+  academicTermId: string | null
   academicSessionLabel: string
   status: StudentStatus
   pathway: StudentPathway
@@ -52,9 +53,20 @@ const demoKey = 'ks.demo.students.v1'
 const demoPathwayHistoryKey = 'ks.demo.student-pathway-history.v1'
 
 const seededDemoStudents: StudentRecord[] = [
-  { id: 'demo-student-001', schoolId: 'demo-school', fullName: 'Demo Learner 001', registrationNumber: 'KS-DEMO-001', gender: 'Female', dateOfBirth: '2011-04-12', passportPath: null, guardianName: 'Demo Guardian 001', guardianPhone: '0800 000 0001', guardianEmail: '', contactPhone: '', contactEmail: '', classArmId: 'demo-arm-jss2a', classLabel: 'JSS 2 · A', academicSessionId: 'demo-session', academicSessionLabel: '2026/2027', status: 'active', pathway: 'general', createdAt: '2026-05-18T09:00:00.000Z' },
-  { id: 'demo-student-002', schoolId: 'demo-school', fullName: 'Demo Learner 002', registrationNumber: 'KS-DEMO-002', gender: 'Male', dateOfBirth: '2010-10-23', passportPath: null, guardianName: 'Demo Guardian 002', guardianPhone: '0800 000 0002', guardianEmail: '', contactPhone: '', contactEmail: '', classArmId: 'demo-arm-ss1b', classLabel: 'SS 1 · B', academicSessionId: 'demo-session', academicSessionLabel: '2026/2027', status: 'active', pathway: 'science', createdAt: '2026-05-19T09:00:00.000Z' },
-  { id: 'demo-student-003', schoolId: 'demo-school', fullName: 'Demo Learner 003', registrationNumber: 'KS-DEMO-003', gender: 'Female', dateOfBirth: '2010-07-02', passportPath: null, guardianName: 'Demo Guardian 003', guardianPhone: '0800 000 0003', guardianEmail: '', contactPhone: '', contactEmail: '', classArmId: 'demo-arm-ss2a', classLabel: 'SS 2 · A', academicSessionId: 'demo-session', academicSessionLabel: '2026/2027', status: 'active', pathway: 'arts', createdAt: '2026-05-20T09:00:00.000Z' },
+  { id: 'demo-student-001', schoolId: 'demo-school', fullName: 'Demo Learner 001', registrationNumber: 'KS-DEMO-001', gender: 'Female', dateOfBirth: '2011-04-12', passportPath: null, guardianName: 'Demo Guardian 001', guardianPhone: '0800 000 0001', guardianEmail: '', contactPhone: '', contactEmail: '', classArmId: 'demo-arm-jss2a', classLabel: 'JSS 2 · A', academicSessionId: 'demo-session', academicTermId: 'demo-term-2', academicSessionLabel: '2026/2027', status: 'active', pathway: null, createdAt: '2026-05-18T09:00:00.000Z' },
+  { id: 'demo-student-002', schoolId: 'demo-school', fullName: 'Demo Learner 002', registrationNumber: 'KS-DEMO-002', gender: 'Male', dateOfBirth: '2010-10-23', passportPath: null, guardianName: 'Demo Guardian 002', guardianPhone: '0800 000 0002', guardianEmail: '', contactPhone: '', contactEmail: '', classArmId: 'demo-arm-ss1b', classLabel: 'SS 1 · B', academicSessionId: 'demo-session', academicTermId: 'demo-term-2', academicSessionLabel: '2026/2027', status: 'active', pathway: 'science', createdAt: '2026-05-19T09:00:00.000Z' },
+  { id: 'demo-student-003', schoolId: 'demo-school', fullName: 'Demo Learner 003', registrationNumber: 'KS/26/003', gender: 'Female', dateOfBirth: '2010-07-02', passportPath: null, guardianName: 'Demo Guardian 003', guardianPhone: '0800 000 0003', guardianEmail: '', contactPhone: '', contactEmail: '', classArmId: 'demo-arm-ss2a', classLabel: 'SS 2 · A', academicSessionId: 'demo-session', academicTermId: 'demo-term-2', academicSessionLabel: '2026/2027', status: 'active', pathway: 'arts', createdAt: '2026-05-20T09:00:00.000Z' },
+]
+
+const demoStudentNames = [
+  ['Amina Yusuf', 'KS/26/001', 'Hauwa Yusuf', '0803 555 2001'],
+  ['Chinedu Okafor', 'KS/26/002', 'Ngozi Okafor', '0803 555 2002'],
+  ['Zainab Ibrahim', 'KS/26/003', 'Amina Ibrahim', '0803 555 2003'],
+] as const
+const realisticDemoStudents: StudentRecord[] = [
+  ...seededDemoStudents.map((student, index) => ({ ...student, fullName: demoStudentNames[index][0], registrationNumber: demoStudentNames[index][1], guardianName: demoStudentNames[index][2], guardianPhone: demoStudentNames[index][3] })),
+  { ...seededDemoStudents[0], id: 'demo-student-004', fullName: 'Tunde Adeyemi', registrationNumber: 'KS/26/004', gender: 'Male', dateOfBirth: '2011-08-17', guardianName: 'Bola Adeyemi', guardianPhone: '0803 555 2004' },
+  { ...seededDemoStudents[1], id: 'demo-student-005', fullName: 'Ngozi Eze', registrationNumber: 'KS/26/005', gender: 'Female', dateOfBirth: '2010-03-26', guardianName: 'Chika Eze', guardianPhone: '0803 555 2005' },
 ]
 
 function fromRow(row: StudentRow): StudentRecord {
@@ -74,22 +86,31 @@ function fromRow(row: StudentRow): StudentRecord {
     classArmId: row.class_arm_id,
     classLabel: row.class_arms ? `${row.class_arms.classes?.name ?? ''} · ${row.class_arms.name}` : 'Not placed',
     academicSessionId: row.academic_session_id,
+    academicTermId: null,
     academicSessionLabel: row.academic_sessions?.name ?? 'Not assigned',
-    status: row.status,
+    status: row.status === 'withdrawn' ? 'inactive' : row.status,
     pathway: row.pathway,
     createdAt: row.created_at,
   }
 }
 
 function readDemoStudents(): StudentRecord[] {
-  if (typeof window === 'undefined') return seededDemoStudents
+  if (typeof window === 'undefined') return realisticDemoStudents
   const stored = window.localStorage.getItem(demoKey)
-  if (!stored) return seededDemoStudents
+  if (!stored) return realisticDemoStudents
   try {
-    return JSON.parse(stored) as StudentRecord[]
+    const records = JSON.parse(stored) as StudentRecord[]
+    const migrated = records.map((record) => {
+      const index = seededDemoStudents.findIndex((seed) => seed.id === record.id && seed.fullName === record.fullName)
+      return index < 0 ? record : { ...record, fullName: demoStudentNames[index][0], registrationNumber: demoStudentNames[index][1], guardianName: demoStudentNames[index][2], guardianPhone: demoStudentNames[index][3] }
+    })
+    const untouchedSeedOnly = migrated.length === 3 && migrated.every((record, index) => record.id === realisticDemoStudents[index].id && records[index].fullName === seededDemoStudents[index].fullName)
+    const result = untouchedSeedOnly ? realisticDemoStudents : migrated
+    if (result !== records) writeDemoStudents(result)
+    return result
   } catch {
     window.localStorage.removeItem(demoKey)
-    return seededDemoStudents
+    return realisticDemoStudents
   }
 }
 
@@ -143,6 +164,7 @@ export async function saveStudent(schoolId: string, input: StudentInput, student
     return saved
   }
 
+  if (input.pathway === 'commerce') throw new Error('Commerce pathway is enabled in the local demo. The production school schema must be updated before this pathway can be saved.')
   const client = requireSupabase()
   const values = {
     school_id: schoolId,
@@ -204,6 +226,7 @@ export async function changeStudentPathway(schoolId: string, studentId: string, 
   }
   const validationError = validatePathwayChange('SS', pathway, reason)
   if (validationError) throw new Error(validationError)
+  if (pathway === 'commerce') throw new Error('Commerce pathway is enabled in the local demo. The production school schema must be updated before this pathway can be saved.')
   const { error } = await requireSupabase().rpc('change_student_pathway', {
     p_school_id: schoolId,
     p_student_id: studentId,

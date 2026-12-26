@@ -10,6 +10,7 @@ test('only senior secondary classes can use Science or Arts pathways', () => {
 })
 
 test('pathway changes require a supported pathway and a recorded reason', () => {
-  assert.equal(validatePathwayChange('SS1', 'general', 'Changed pathway'), 'Choose the Science or Arts pathway.')
+  assert.equal(validatePathwayChange('SS1', 'general', 'Changed pathway'), 'Choose Science, Arts or Commerce.')
+  assert.equal(validatePathwayChange('SS1', 'commerce', 'Changed pathway'), null)
   assert.equal(validatePathwayChange('SS1', 'science', '   '), 'Enter a reason with at least 8 characters.')
 })

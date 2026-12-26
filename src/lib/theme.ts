@@ -1,4 +1,4 @@
-export type PaletteId = 'graphite-cobalt' | 'charcoal-teal' | 'navy-gold'
+export type PaletteId = 'graphite-cobalt' | 'charcoal-teal' | 'navy-gold' | 'forest-green'
 export type AppearanceMode = 'light' | 'dark' | 'system'
 export type ThemeSettings = { palette: PaletteId; appearance: AppearanceMode }
 export type PaletteTokens = {
@@ -6,7 +6,7 @@ export type PaletteTokens = {
   primary: string; primaryHover: string; secondary: string; accent: string; selected: string
 }
 
-export const defaultThemeSettings: ThemeSettings = { palette: 'navy-gold', appearance: 'system' }
+export const defaultThemeSettings: ThemeSettings = { palette: 'forest-green', appearance: 'system' }
 
 export const palettes: Record<PaletteId, { label: string; description: string; tokens: PaletteTokens }> = {
   'graphite-cobalt': {
@@ -24,6 +24,11 @@ export const palettes: Record<PaletteId, { label: string; description: string; t
     description: 'Trustworthy, serious and institutional. KS initial default.',
     tokens: { canvas: '#FAF8F3', surface: '#FFFFFF', ink: '#1C2420', muted: '#66716A', border: '#E4E0D6', primary: '#12355B', primaryHover: '#1E4C7D', secondary: '#1C2420', accent: '#E0A526', selected: '#EDF2F7' },
   },
+  'forest-green': {
+    label: 'Forest Green & White',
+    description: 'A calm, professional school workspace with deep green accents.',
+    tokens: { canvas: '#F7FAF7', surface: '#FFFFFF', ink: '#1C3526', muted: '#68786C', border: '#E1EAE2', primary: '#1D6A42', primaryHover: '#155433', secondary: '#183C27', accent: '#72A47A', selected: '#EAF4EC' },
+  },
 }
 
 export const semanticColors = {
@@ -33,7 +38,7 @@ export const semanticColors = {
 } as const
 
 export function isPaletteId(value: unknown): value is PaletteId {
-  return value === 'graphite-cobalt' || value === 'charcoal-teal' || value === 'navy-gold'
+  return value === 'graphite-cobalt' || value === 'charcoal-teal' || value === 'navy-gold' || value === 'forest-green'
 }
 
 export function isAppearanceMode(value: unknown): value is AppearanceMode {

@@ -1,15 +1,16 @@
 import { demoMode, requireSupabase } from './supabase'
 import { isAllocationLaneAllowed, type AllocationPathway, type SubjectAllocation } from './allocation'
+import { initialDemoSubjectAllocations } from './demoSubjectAllocations'
 
 const demoKey = 'ks.demo.subject-allocations.v1'
 
 function readDemoAllocations(): SubjectAllocation[] {
-  if (typeof window === 'undefined') return []
+  if (typeof window === 'undefined') return initialDemoSubjectAllocations()
   try {
     const value = window.localStorage.getItem(demoKey)
-    return value ? JSON.parse(value) as SubjectAllocation[] : []
+    return value ? JSON.parse(value) as SubjectAllocation[] : initialDemoSubjectAllocations()
   } catch {
-    return []
+    return initialDemoSubjectAllocations()
   }
 }
 

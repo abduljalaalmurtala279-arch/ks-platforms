@@ -41,6 +41,7 @@ export const permissionKeys = [
   'announcements.manage',
   'resources.read',
   'resources.manage',
+  'reports.read',
   'student.profile.read_self',
   'student.profile.update_self',
 ] as const

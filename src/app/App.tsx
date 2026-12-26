@@ -7,9 +7,14 @@ import { demoMode, requireSupabase, supabase, supabaseConfigured } from '../lib/
 import { defaultThemeSettings, type ThemeSettings } from '../lib/theme'
 import { loadPlatformThemeSettings } from '../lib/themeRepository'
 import { loadSchoolBranding, type SchoolBranding } from '../lib/schoolBrandingRepository'
+import { permissionKeys, type PermissionKey } from '../lib/access'
+import { loadCurrentDemoTenant, saveCurrentDemoTenant, type DemoTenant } from '../lib/demoTenant'
+import { DemoAccessPage, PublicLandingPage, PublicSchoolPage, SchoolRegistrationPage } from '../features/public/PublicPages'
+import { demoRoleCan, loadDemoPlatformState } from '../lib/demoOperations'
 import { pageTitle, workspaceForRole, workspaceItems, type NavItem, type Workspace } from './navigation'
 
 const DashboardPage = lazy(() => import('../features/dashboard/DashboardPage').then((module) => ({ default: module.DashboardPage })))
+const OperationsPage = lazy(() => import('../features/operations/OperationsPage').then((module) => ({ default: module.OperationsPage })))
 const AcademicCatalogPage = lazy(() => import('../features/academics/AcademicCatalogPage').then((module) => ({ default: module.AcademicCatalogPage })))
 const SessionsPage = lazy(() => import('../features/academics/SessionsPage').then((module) => ({ default: module.SessionsPage })))
 const TeacherAssignmentsPage = lazy(() => import('../features/academics/TeacherAssignmentsPage').then((module) => ({ default: module.TeacherAssignmentsPage })))
@@ -18,12 +23,12 @@ const StudentsPage = lazy(() => import('../features/students/StudentsPage').then
 const DesignSettingsPage = lazy(() => import('../features/platform-admin/DesignSettingsPage').then((module) => ({ default: module.DesignSettingsPage })))
 const SchoolBrandingPage = lazy(() => import('../features/school-dashboard/SchoolBrandingPage').then((module) => ({ default: module.SchoolBrandingPage })))
 
-type AppAccess = { role: RoleKey; schoolId: string; schoolName: string; displayName: string; canManageStudents: boolean; canManageAcademics: boolean; canManageStaff: boolean; canManageSettings: boolean }
+type AppAccess = { role: RoleKey; schoolId: string; schoolName: string; displayName: string; canManageStudents: boolean; canManageAcademics: boolean; canManageStaff: boolean; canManageSettings: boolean; permissions: string[] }
 
 const demoNames: Record<RoleKey, string> = {
   platform_super_admin: 'Platform Admin', school_proprietor: 'School Proprietor', management: 'School Management',
   principal: 'Principal', vice_principal: 'Vice Principal', bursar_accountant: 'Bursar / Accountant',
-  teacher: 'Teacher', administrative_staff: 'Administrative Staff', student: 'Demo Learner',
+  teacher: 'Mr. Chinedu Okoro', administrative_staff: 'Administrative Staff', student: 'Amina Yusuf',
 }
 
 function basePath(workspace: Workspace) {
@@ -37,6 +42,7 @@ export default function App() {
     const stored = window.localStorage.getItem('ks.demo.role')
     return roleKeys.find((role) => role === stored) ?? 'management'
   })
+  const [demoTenant, setDemoTenant] = useState<DemoTenant>(loadCurrentDemoTenant)
   const [sessionUser, setSessionUser] = useState<User | null>(null)
   const [access, setAccess] = useState<AppAccess | null>(null)
   const [authLoading, setAuthLoading] = useState(!demoMode)
@@ -120,11 +126,22 @@ export default function App() {
   }
 
   if (demoMode) {
+    if (pathname === '/') return <PublicLandingPage onNavigate={navigate} />
+    if (pathname === '/register-school') return <SchoolRegistrationPage onBack={() => navigate('/')} onRegistered={(tenant) => { saveCurrentDemoTenant(tenant); setDemoTenant(tenant); setDemoRole('management'); window.localStorage.setItem('ks.demo.role', 'management'); navigate('/school') }} />
+    if (pathname === '/access') return <DemoAccessPage onBack={() => navigate('/')} onContinue={(tenant, role) => { saveCurrentDemoTenant(tenant); setDemoTenant(tenant); setDemoRole(role); window.localStorage.setItem('ks.demo.role', role); navigate(basePath(workspaceForRole(role))) }} />
+    if (pathname.startsWith('/site/')) {
+      const slug = decodeURIComponent(pathname.slice('/site/'.length)).split('/')[0]
+      const school = loadDemoPlatformState().schools.find((item) => item.slug === slug)
+      if (!school) return <main className="public-form-page"><section className="access-demo-card"><p className="section-kicker">SCHOOL PAGE</p><h1>School page unavailable</h1><p>This school code is not in the local demonstration directory.</p><button className="button button-primary" onClick={() => navigate('/')}>Return to KS home</button></section></main>
+      return <PublicSchoolPage school={school} onOpen={(tenant, role) => { saveCurrentDemoTenant(tenant); setDemoTenant(tenant); setDemoRole(role); window.localStorage.setItem('ks.demo.role', role); navigate(basePath(workspaceForRole(role))) }} />
+    }
     const workspace = workspaceForRole(demoRole)
     const prefix = basePath(workspace)
     const normalizedPath = pathname.startsWith(prefix) ? pathname : prefix
-    return <AppShell workspace={workspace} pathname={normalizedPath} role={demoRole} schoolId="demo-school" schoolName="KS Demonstration School" displayName={demoNames[demoRole]} canManageStudents={!['student', 'teacher', 'bursar_accountant'].includes(demoRole)} canManageAcademics={!['student', 'teacher', 'bursar_accountant'].includes(demoRole)} canManageStaff={!['student', 'teacher', 'bursar_accountant'].includes(demoRole)} canManageSettings={!['student', 'teacher', 'bursar_accountant'].includes(demoRole)} mobileNavOpen={mobileNavOpen} setMobileNavOpen={setMobileNavOpen} onNavigate={navigate} onSignOut={() => { window.localStorage.removeItem('ks.demo.role'); setDemoRole('management') }} demoRole={demoRole} onDemoRoleChange={(role) => { setDemoRole(role); window.localStorage.setItem('ks.demo.role', role); navigate(basePath(workspaceForRole(role))) }} />
+    return <AppShell workspace={workspace} pathname={normalizedPath} role={demoRole} schoolId={demoTenant.schoolId} schoolName={demoTenant.name} displayName={demoNames[demoRole]} canManageStudents={!['student', 'teacher', 'bursar_accountant'].includes(demoRole)} canManageAcademics={!['student', 'teacher', 'bursar_accountant'].includes(demoRole)} canManageStaff={!['student', 'teacher', 'bursar_accountant'].includes(demoRole)} canManageSettings={!['student', 'teacher', 'bursar_accountant'].includes(demoRole)} permissions={[]} mobileNavOpen={mobileNavOpen} setMobileNavOpen={setMobileNavOpen} onNavigate={navigate} onSignOut={() => { setDemoRole('management'); window.localStorage.setItem('ks.demo.role', 'management'); navigate('/access') }} demoRole={demoRole} onDemoRoleChange={(role) => { setDemoRole(role); window.localStorage.setItem('ks.demo.role', role); navigate(basePath(workspaceForRole(role))) }} />
   }
+
+  if (pathname === '/') return <PublicLandingPage onNavigate={navigate} />
 
   if (authLoading) return <div className="auth-loading"><span className="spinner" />Checking your secure school access…</div>
   if (!sessionUser) return <LoginScreen email={email} password={password} error={authError} configured={supabaseConfigured} onEmail={setEmail} onPassword={setPassword} onSubmit={signIn} />
@@ -133,14 +150,14 @@ export default function App() {
   const workspace = workspaceForRole(access.role)
   const prefix = basePath(workspace)
   const normalizedPath = pathname.startsWith(prefix) ? pathname : prefix
-  return <AppShell workspace={workspace} pathname={normalizedPath} role={access.role} schoolId={access.schoolId} schoolName={access.schoolName} displayName={access.displayName} canManageStudents={access.canManageStudents} canManageAcademics={access.canManageAcademics} canManageStaff={access.canManageStaff} canManageSettings={access.canManageSettings} mobileNavOpen={mobileNavOpen} setMobileNavOpen={setMobileNavOpen} onNavigate={navigate} onSignOut={signOut} />
+  return <AppShell workspace={workspace} pathname={normalizedPath} role={access.role} schoolId={access.schoolId} schoolName={access.schoolName} displayName={access.displayName} canManageStudents={access.canManageStudents} canManageAcademics={access.canManageAcademics} canManageStaff={access.canManageStaff} canManageSettings={access.canManageSettings} permissions={access.permissions} mobileNavOpen={mobileNavOpen} setMobileNavOpen={setMobileNavOpen} onNavigate={navigate} onSignOut={signOut} />
 }
 
 async function loadAccess(user: User): Promise<AppAccess | null> {
   const client = requireSupabase()
   const adminQuery = await client.from('platform_super_admins').select('user_id').eq('user_id', user.id).maybeSingle()
   if (adminQuery.error) throw new Error('The platform access check is unavailable. Confirm the access-control migration is installed.')
-  if (adminQuery.data) return { role: 'platform_super_admin', schoolId: '', schoolName: 'KS Platform', displayName: user.email ?? 'Platform administrator', canManageStudents: false, canManageAcademics: false, canManageStaff: false, canManageSettings: false }
+  if (adminQuery.data) return { role: 'platform_super_admin', schoolId: '', schoolName: 'KS Platform', displayName: user.email ?? 'Platform administrator', canManageStudents: false, canManageAcademics: false, canManageStaff: false, canManageSettings: false, permissions: permissionKeys.filter((permission) => permission.startsWith('platform.')) }
 
   const host = window.location.hostname.toLowerCase()
   const tenantQuery = await client.rpc('resolve_school_for_host', { p_host: host })
@@ -154,32 +171,32 @@ async function loadAccess(user: User): Promise<AppAccess | null> {
   const membership = membershipQuery.data as unknown as { school_id: string; roles: { role_key: RoleKey } | { role_key: RoleKey }[]; profiles: { display_name: string | null } | { display_name: string | null }[] }
   const roleRow = Array.isArray(membership.roles) ? membership.roles[0] : membership.roles
   const profileRow = Array.isArray(membership.profiles) ? membership.profiles[0] : membership.profiles
-  const canManageQuery = await client.rpc('has_school_permission', { p_school_id: membership.school_id, p_permission_key: 'students.manage' })
-  if (canManageQuery.error) throw new Error('Your role permissions could not be loaded.')
-  const canManageAcademicsQuery = await client.rpc('has_school_permission', { p_school_id: membership.school_id, p_permission_key: 'academics.manage' })
-  if (canManageAcademicsQuery.error) throw new Error('Your academic permissions could not be loaded.')
-  const canManageStaffQuery = await client.rpc('has_school_permission', { p_school_id: membership.school_id, p_permission_key: 'staff.manage' })
-  if (canManageStaffQuery.error) throw new Error('Your staff permissions could not be loaded.')
-  const canManageSettingsQuery = await client.rpc('has_school_permission', { p_school_id: membership.school_id, p_permission_key: 'school.settings.manage' })
-  if (canManageSettingsQuery.error) throw new Error('Your school settings permissions could not be loaded.')
+  const permissionList = permissionKeys.filter((permission): permission is PermissionKey => !permission.startsWith('platform.'))
+  const permissionResults = await Promise.all(permissionList.map(async (permission) => {
+    const result = await client.rpc('has_school_permission', { p_school_id: membership.school_id, p_permission_key: permission })
+    if (result.error) throw new Error(`Could not load ${permission} access.`)
+    return result.data ? permission : null
+  }))
+  const grants = permissionResults.filter((permission): permission is PermissionKey => permission !== null)
   return {
     role: roleRow.role_key,
     schoolId: membership.school_id,
     schoolName: tenant.school_name,
     displayName: profileRow.display_name || user.email || 'School user',
-    canManageStudents: Boolean(canManageQuery.data),
-    canManageAcademics: Boolean(canManageAcademicsQuery.data),
-    canManageStaff: Boolean(canManageStaffQuery.data),
-    canManageSettings: Boolean(canManageSettingsQuery.data),
+    canManageStudents: grants.includes('students.manage'),
+    canManageAcademics: grants.includes('academics.manage'),
+    canManageStaff: grants.includes('staff.manage'),
+    canManageSettings: grants.includes('school.settings.manage'),
+    permissions: grants,
   }
 }
 
 function AppShell(props: {
   workspace: Workspace; pathname: string; role: RoleKey; schoolId: string; schoolName: string; displayName: string;
-  canManageStudents: boolean; canManageAcademics: boolean; canManageStaff: boolean; canManageSettings: boolean; mobileNavOpen: boolean; setMobileNavOpen: (open: boolean) => void; onNavigate: (path: string) => void;
+  canManageStudents: boolean; canManageAcademics: boolean; canManageStaff: boolean; canManageSettings: boolean; permissions: string[]; mobileNavOpen: boolean; setMobileNavOpen: (open: boolean) => void; onNavigate: (path: string) => void;
   onSignOut: () => void; demoRole?: RoleKey; onDemoRoleChange?: (role: RoleKey) => void;
 }) {
-  const { workspace, pathname, role, schoolId, schoolName, displayName, canManageStudents, canManageAcademics, canManageStaff, canManageSettings, mobileNavOpen, setMobileNavOpen, onNavigate, onSignOut, demoRole, onDemoRoleChange } = props
+  const { workspace, pathname, role, schoolId, schoolName, displayName, canManageStudents, canManageAcademics, canManageStaff, canManageSettings, permissions, mobileNavOpen, setMobileNavOpen, onNavigate, onSignOut, demoRole, onDemoRoleChange } = props
   const [platformTheme, setPlatformTheme] = useState<ThemeSettings>(defaultThemeSettings)
   const [schoolBranding, setSchoolBranding] = useState<SchoolBranding | null>(null)
   useEffect(() => {
@@ -194,14 +211,23 @@ function AppShell(props: {
     void loadSchoolBranding(schoolId).then((branding) => { if (active) setSchoolBranding(branding) }).catch(() => { if (active) setSchoolBranding(null) })
     return () => { active = false }
   }, [schoolId, workspace])
-  const items = workspaceItems[workspace]
-  const activeItem = items.find((item) => item.path === pathname) ?? items[0]
-  const schoolThemeStyle: CSSProperties = workspace !== 'platform' && schoolBranding ? { '--brand-primary': schoolBranding.primaryColor ?? '#56616B', '--brand-primary-hover': schoolBranding.primaryColor ?? '#414B54', '--brand-accent': schoolBranding.accentColor ?? '#9E7C45', '--brand-ink': schoolBranding.secondaryColor ?? '#293139' } as CSSProperties : {}
-  return <div className={`app-frame workspace-${workspace}`} data-palette={workspace === 'platform' ? platformTheme.palette : undefined} data-appearance={workspace === 'platform' ? platformTheme.appearance : schoolBranding?.appearance ?? 'system'} style={schoolThemeStyle}>
-    <Sidebar workspace={workspace} pathname={activeItem.path} onNavigate={onNavigate} schoolName={schoolName} schoolLogoUrl={schoolBranding?.logoUrl ?? null} open={mobileNavOpen} onClose={() => setMobileNavOpen(false)} />
+  const can = (permission: string) => demoMode ? demoRoleCan(role, permission) : permissions.includes(permission)
+  const schoolItemPermissions: Record<string, string[]> = {
+    dashboard: ['school.dashboard.read'], students: ['students.read','students.read_assigned','students.manage'], staff: ['staff.read','staff.manage'],
+    classes: ['academics.read','academics.manage'], subjects: ['academics.read','academics.manage'], sessions: ['academics.read','academics.manage'], 'teacher-assignments': ['academics.read','academics.manage'],
+    assignments: ['assignments.read_assigned','assignments.manage_assigned'], finance: ['finance.read','finance.manage'], results: ['results.read_published','results.enter_assigned','results.review','results.approve','results.publish'],
+    announcements: ['announcements.read','announcements.manage'], resources: ['resources.read','resources.manage'], reports: ['reports.read'], roles: ['school.roles.manage'], settings: ['school.settings.manage'],
+  }
+  const items = workspaceItems[workspace].filter((item) => workspace !== 'school' || (item.key === 'students' && !demoMode ? can('students.read') || can('students.manage') : (schoolItemPermissions[item.key] ?? []).some(can)))
+  const activeItem = items.find((item) => item.path === pathname) ?? items[0] ?? workspaceItems[workspace][0]
+  const activeItemPath = items.some((item) => item.path === pathname) ? pathname : items[0]?.path ?? basePath(workspace)
+  useEffect(() => { if (pathname !== activeItemPath) onNavigate(activeItemPath) }, [activeItemPath, onNavigate, pathname])
+  const schoolThemeStyle: CSSProperties = workspace !== 'platform' && schoolBranding ? { '--brand-primary': schoolBranding.primaryColor ?? '#1D6A42', '--brand-primary-hover': schoolBranding.primaryColor ?? '#155433', '--brand-accent': schoolBranding.accentColor ?? '#72A47A', '--brand-ink': schoolBranding.secondaryColor ?? '#1C3526' } as CSSProperties : {}
+  return <div className={`app-frame workspace-${workspace}`} data-module={activeItem.key} data-palette={workspace === 'platform' ? platformTheme.palette : undefined} data-appearance={workspace === 'platform' ? platformTheme.appearance : schoolBranding?.appearance ?? 'system'} style={schoolThemeStyle}>
+    <Sidebar workspace={workspace} pathname={activeItem.path} onNavigate={onNavigate} schoolName={schoolName} displayName={displayName} role={role} permissions={permissions} schoolLogoUrl={schoolBranding?.logoUrl ?? null} open={mobileNavOpen} onClose={() => setMobileNavOpen(false)} />
     <main className="main-area">
       <header className="app-topbar"><div className="topbar-left"><button className="mobile-menu" aria-label="Open navigation" onClick={() => setMobileNavOpen(true)}><Icon name="menu" size={19} /></button><div className="breadcrumb"><span>{workspace === 'platform' ? 'Platform' : workspace === 'student' ? 'Student Portal' : schoolName}</span><Icon name="chevron" size={14} /><strong>{pageTitle(workspace, activeItem.path)}</strong></div></div><div className="topbar-actions">{demoMode && <span className="demo-badge"><i /> LOCAL DEMO</span>}{demoRole && onDemoRoleChange && <label className="demo-role"><span>Preview role</span><select value={demoRole} onChange={(event) => onDemoRoleChange(event.target.value as RoleKey)}>{roleKeys.map((key) => <option value={key} key={key}>{demoNames[key]}</option>)}</select></label>}<button className="topbar-icon" aria-label="Search"><Icon name="search" size={18} /></button><button className="topbar-icon notification-button" aria-label="Notifications"><Icon name="bell" size={18} /><i /></button><span className="topbar-divider" /><button className="profile-button" onClick={onSignOut} title="Sign out"><span className="profile-avatar">{initials(displayName)}</span><span className="profile-details"><strong>{displayName}</strong><small>{roleLabel(role)}</small></span><Icon name="logout" size={15} /></button></div></header>
-      <div className="page-scroll"><Suspense fallback={<div className="table-loading" role="status"><span className="spinner" /> Loading workspace.</div>}>{activeItem.key === 'design' && workspace === 'platform' ? <DesignSettingsPage onSaved={setPlatformTheme} /> : activeItem.key === 'settings' && workspace === 'school' ? <SchoolBrandingPage schoolId={schoolId} schoolName={schoolName} canManage={canManageSettings} onSaved={setSchoolBranding} /> : activeItem.key === 'dashboard' ? <DashboardPage workspace={workspace} schoolId={schoolId} schoolName={schoolName} displayName={displayName} onNavigate={onNavigate} /> : activeItem.key === 'students' && workspace === 'school' ? <StudentsPage schoolId={schoolId} canManage={canManageStudents} /> : ['classes','subjects'].includes(activeItem.key) && workspace === 'school' ? <AcademicCatalogPage key={activeItem.key} schoolId={schoolId} canManage={canManageAcademics} initialTab={activeItem.key === 'subjects' ? 'subjects' : 'classes'} /> : activeItem.key === 'sessions' && workspace === 'school' ? <SessionsPage schoolId={schoolId} canManage={canManageAcademics} /> : activeItem.key === 'teacher-assignments' && workspace === 'school' ? <TeacherAssignmentsPage schoolId={schoolId} canManage={canManageAcademics} /> : activeItem.key === 'staff' && workspace === 'school' ? <StaffPage schoolId={schoolId} canManage={canManageStaff} /> : <ModulePage item={activeItem} workspace={workspace} schoolName={schoolName} />}</Suspense></div>
+      <div className="page-scroll" key={`${workspace}:${schoolId}:${activeItem.key}`}><Suspense fallback={<div className="page-content page-skeleton" role="status"><span className="skeleton-line skeleton-short" /><span className="skeleton-line skeleton-title" /><span className="skeleton-line skeleton-wide" /><div className="skeleton-grid"><i /><i /><i /><i /></div><span className="sr-only">Loading workspace.</span></div>}>{activeItem.key === 'design' && workspace === 'platform' ? <DesignSettingsPage onSaved={setPlatformTheme} /> : activeItem.key === 'settings' && workspace === 'school' ? <SchoolBrandingPage schoolId={schoolId} schoolName={schoolName} canManage={canManageSettings} onSaved={setSchoolBranding} onNavigate={onNavigate} /> : activeItem.key === 'dashboard' ? <DashboardPage workspace={workspace} schoolId={schoolId} schoolName={schoolName} displayName={displayName} role={role} permissions={permissions} onNavigate={onNavigate} /> : activeItem.key === 'students' && workspace === 'school' ? <StudentsPage schoolId={schoolId} canManage={canManageStudents} assignedTeacherName={role === 'teacher' ? displayName : undefined} /> : ['classes','subjects'].includes(activeItem.key) && workspace === 'school' ? <AcademicCatalogPage key={activeItem.key} schoolId={schoolId} canManage={canManageAcademics} initialTab={activeItem.key === 'subjects' ? 'subjects' : 'classes'} /> : activeItem.key === 'sessions' && workspace === 'school' ? <SessionsPage schoolId={schoolId} canManage={canManageAcademics} /> : activeItem.key === 'teacher-assignments' && workspace === 'school' ? <TeacherAssignmentsPage schoolId={schoolId} canManage={canManageAcademics} /> : activeItem.key === 'staff' && workspace === 'school' ? <StaffPage schoolId={schoolId} canManage={canManageStaff} onNavigate={onNavigate} /> : ['finance','results','announcements','resources','assignments','reports','roles','profile','subjects'].includes(activeItem.key) || workspace === 'platform' && ['schools','subscriptions','payments','reports','audit'].includes(activeItem.key) ? <OperationsPage pageKey={activeItem.key} workspace={workspace} role={role} schoolId={schoolId} schoolName={schoolName} displayName={displayName} permissions={permissions} onNavigate={onNavigate} /> : <ModulePage item={activeItem} workspace={workspace} schoolName={schoolName} />}</Suspense></div>
       <footer className="app-footer"><span>KS School Management Platform</span><span>Secure school workspace</span></footer>
     </main>
   </div>

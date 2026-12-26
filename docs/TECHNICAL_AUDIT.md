@@ -2,56 +2,62 @@
 
 Audit date: 2026-12-25
 
-## Scope and evidence
+## Scope and environment
 
-- This is the existing KS repository on `ks-development`; no repository or Supabase project was created.
-- The continuation attachment contained the instruction text only. Its two referenced screenshots were not attached, so screenshot-specific claims are unverified.
-- `ks-platform-docs.zip` is present and unchanged. `.env.local` remains ignored; secret values were not inspected or printed.
-- Read-only Supabase connector checks returned project ref `pyboxohxkxqboekuvdms`, status `ACTIVE_HEALTHY`, PostgreSQL 17.12, zero `public` tables and zero remote migrations. No remote schema or data was changed.
-- The existing local migrations remain unapplied: `20260518090000_ks_tenant_foundation.sql` and `20261225100000_theme_and_school_branding.sql`.
+- Existing KS repository and `ks-development` branch; no new repository or Supabase project was created.
+- The Supabase project reference is `pyboxohxkxqboekuvdms`. A prior read-only check reported `ACTIVE_HEALTHY`, PostgreSQL 17.12, no public tables, and no remote migrations. No database objects or records were changed in this implementation pass.
+- Existing SQL migration files remain drafts and have not been run remotely. Supabase-backed workflows are not production-ready until those schemas and policies are reviewed, applied, and tested.
+- `.env.local` remains ignored. Frontend code contains no service-role key.
+- No eResults resources were accessed. No Git push or Netlify deployment was made.
 
-## Verified implementation
+## Verified local implementation
 
-| Area | Status | Evidence and limits |
+| Area | Local status | Scope and limits |
 | --- | --- | --- |
-| Frontend foundation | Working | React 19, TypeScript 7, Vite 8; `npm run build` passes. |
-| Unit tests | Passing | 13 tests pass, covering access checks, exact-host tenant matching, palettes, finance semantic colors, class subject allocation and Science/Arts pathway rules. |
-| Workspace shell | Implemented | Platform, school and student navigation shells are present. Many routes still render capability descriptions rather than operational workflows. |
-| Palette comparison | Implemented locally | Three centralized KS palettes and appearance selection are previewed in Platform Design Settings. Save is browser-local in demo mode; database persistence depends on the unapplied migration. |
-| School branding | Partially implemented | Tenant-keyed branding editor, logo upload client, preview, appearance mode and login host lookup are coded. Live persistence, Storage policies and host resolution are unverified because the database is empty. |
-| Student records | Partially implemented | Student list and registration/edit forms exist. Demo operations use browser storage; a Supabase repository path exists but is untested. Passport storage and student account linking are incomplete. |
-| Staff and teachers | Partially implemented | Staff workflows and repository paths exist; live persistence and access checks are unverified. |
-| Classes, subjects and sessions | Partially implemented | Class/arm, subject and session screens exist. Demo operations use browser storage. Supabase paths depend on pending schema. |
-| Teacher assignments | Partially implemented | Assignment screen and repository path exist. Teacher-scoped access has not been exercised against PostgreSQL. |
-| Subject allocation | Partially implemented | Class allocation matrix supports common subjects and SS Science/Arts lanes, with required/optional state and pathway-filtering tests. Demo changes are browser-local. The Supabase repository path targets `class_subjects`, but no matching remote table exists yet. |
-| Student pathway changes | Partially implemented | SS student changes record an effective date, reason and old/new pathway in the local demo history; the live path calls the drafted permission-checking RPC. Gender is not read by this workflow. PostgreSQL, RLS and audit behavior remain unverified until the migration is validated and applied. |
-| Platform administration | Incomplete | Design settings are present; onboarding, school directory, subscription lifecycle, platform payments, usage, domains, reports and audit workflows are not operational. |
-| Results | Not implemented | No assessment entry, Master List, review, approval, publication, broadsheet or PDF workflows. |
-| Student portal | Shell only | No live student access, published results, verification, assignments or private resource workflows. |
-| Finance and payments | Not implemented | No fee ledger, invoices, part-payments, receipts, reconciliation or server-side Paystack verification. |
-| Announcements, resources and reports | Not implemented | Navigation exists, but operational and permission-scoped workflows are absent. |
+| Frontend foundation | Working | React, TypeScript and Vite. Production build passes. |
+| Test suite | Passing | 21 tests pass, including access checks, Science/Arts/Commerce allocation, demo tenant separation, teacher workload samples and per-invoice fee balance calculations. |
+| Workspace shell | Working | Platform, school and student routes render inside the existing KS navigation and brand shell. |
+| Dashboard | Working in local demo | Animated count-up metrics, attendance sample, fee balance, results activity, quick actions and platform tenant metrics. Demo records are explicitly labelled. |
+| Students | Working in local demo | Five fictional Nigerian student records, registration numbers, class arms and pathway values. Only unchanged seed records are migrated from the older demo labels; custom local records are kept. |
+| Staff and teachers | Working in local demo | Eight fictional staff and teacher records with roles, departments and employee numbers. Existing unchanged starter records are upgraded in the browser demo only. |
+| Classes, arms, subjects and sessions | Working in local demo | Catalog is ordered from Playgroup and Creche through Nursery, Primary, JSS and SS. Subject views separate early years/primary, junior secondary and senior secondary; only SS exposes Science, Arts and Commerce lanes. Supabase persistence is blocked by the empty remote schema. |
+| Teacher assignments | Working in local demo | Three class, subject and 2026/2027 teacher assignments are seeded for first use; new assignments are stored in this browser only. |
+| Assignments | Working in local demo | Create and close/reopen class assignments; the student portal can mark a class assignment submitted. |
+| Finance and fees | Working in local demo | Fee ledger, NGN totals, outstanding balances, payment recording, pending verification, receipt issuance and printable receipt view. This is not connected to a payment gateway. |
+| Results management | Working in local demo | Score entry, class Master List, configurable grading bands, completeness gate, review/return, approval, publication and term total/average compilation. Only published results appear in the student portal. |
+| Announcements | Working in local demo | Draft, class or school-wide audience, publish/unpublish and student portal visibility. |
+| Resources | Working in local demo | School-created text resources with class or school-wide audience. File storage and scanning are not configured. |
+| School reports | Working in local demo | Fee, results and attendance summaries with CSV export. Attendance remains an optional demonstration sample, not a production attendance workflow. |
+| Role access | Local checks implemented | Demo role previews gate modules, direct unauthorized school URLs return to the permitted dashboard, and teacher student/results/attendance views are class or assignment scoped. Signed-in Supabase roles are checked through `has_school_permission`; database enforcement remains unverified until schema and RLS are installed. |
+| Platform Super Admin | Working in local demo | School onboarding, example.ng demo subdomains, subscription status, trial/expiry, suspend/reactivate, platform payments, aggregate reports and audit records. Super Admin views show tenant aggregates, not student details. Expiry never deletes a tenant. |
+| Student portal | Working in local demo | School-specific profile, subjects, assignments, published results, resources and announcements use the same school demo records as management. Subjects now follow the selected class allocation and senior stream. |
+| School settings | Existing local workflow | Branding and appearance editor remains present. Supabase persistence and Storage policies are not verified. |
 
-## Security and data status
+## Browser and workflow verification
 
-- Frontend configuration uses publishable-key environment variables. No service-role key is referenced by frontend code.
-- Authentication, host resolution, membership and permission checks are coded, but no live user workflow was verified.
-- Local migration drafts include school-scoped tables, RLS policies, role grants and audit functions. They have not been executed or validated against PostgreSQL; tenant isolation and role enforcement therefore remain unverified.
-- Demo role selection and browser-storage records are explicitly marked as local demo behavior. They do not represent production users or school data.
-- Platform Super Admin does not receive school record access from the frontend role model by default. Database behavior still needs validation.
-- No remote migration, insert, update or delete was run. No Netlify deployment was attempted. No eResults resources were accessed.
+- The live Vite preview at `http://127.0.0.1:5173` was opened in the in-app browser after changes.
+- In the live browser, I checked the school dashboard, student register and registration modal, subject allocation (JSS and SS), class ordering/counts, sessions and terms, teacher assignments, teacher assignments/results, finance ledger, announcements, resources and the student portal.
+- The registration modal showed Active/Inactive, the current session and the configured current term. The student portal showed English and Mathematics from the JSS2 allocation. The teacher preview showed only the assigned SS1-B Biology submission and its two class students.
+- I also checked the public KS Demonstration School page, the private Platform Admin dashboard and the school directory. The Platform Admin page displayed tenant counts and lifecycle data without student or school-fee details.
+- The school dashboard visibly renders the four count-up metric cards, day/week/month fee collection selector, balance summary, quick actions and recent activity list. Page entrance and card hover transitions are implemented with reduced-motion handling.
+- These were read-only UI observations except for role-preview navigation. I did not publish results, verify a payment, create an account, change a term, or modify remote records during this check.
+- The final production build and the 21-test suite pass.
+- Browser checks used the existing local demo profile and local browser storage only.
 
-## Verification gaps and blockers
+## Production gaps
 
-- Docker, `psql` and Supabase CLI are unavailable in this environment, so local migration execution and PostgreSQL/RLS integration tests could not run.
-- Supabase reports an empty `public` schema and zero migrations; app workflows cannot be live-connected until schema changes are reviewed and the user approves remote application.
-- No browser end-to-end runner is configured. A local browser visual check timed out in the Windows automation helper; responsive behavior and full user workflows remain unverified. The pre-existing Vite process is still running, but this turn could not confirm the page over HTTP because loopback access was restricted.
-- No payment provider credentials or server-side payment service are configured.
+- The Supabase project has no tables or remote migrations, so student, staff, academic, finance, result, assignment, announcement, resource and platform records are not yet persisted in PostgreSQL.
+- RLS, tenant isolation, membership/permission RPCs, host-to-school mapping, storage policies, and the drafted migrations still need review and database-level tests before live data is used.
+- Real school registration, teacher/student account provisioning, password setup/reset and invitations are not connected to Supabase Auth. The local role picker is only a demonstration preview and does not issue credentials.
+- The demo school page uses an internal slug route and placeholder `.example.ng` addresses. Domain ownership, DNS, subdomain routing and school-specific production branding have not been configured.
+- School photos, stamps and signatures are browser-local demo media; production Supabase Storage buckets, access policies and upload processing are not configured.
+- The Roles & Permissions screen shows effective permissions and local role preview, but editing custom school grants is not implemented or persisted.
+- Online payment processing, provider webhook verification, server-side receipt reconciliation, and live subscription billing are not configured.
+- File upload, malware scanning, PDF result sheets, and production report jobs are not implemented.
+- School domain ownership verification and invitations are not sent by the local onboarding demo.
 
-## Next implementation order
+## Safety status
 
-1. Validate the two local migrations in an isolated PostgreSQL/Supabase environment; do not apply them remotely before the user reviews the exact files, impact and commands.
-2. Verify audited student pathway changes and finish student subject enrolment against validated schema.
-3. Build assignment and results workflows, including score submission, Master List checks, approval and publication.
-4. Add authenticated student portal reads restricted to the student's own school and published results.
-5. Implement append-only school fees, payments, receipts and reconciliation; keep platform subscriptions separate.
-6. Complete platform onboarding, subscription administration, announcements, resources and reports with RLS integration tests.
+- Demo data is fictional and stored in browser local storage; it is labelled as local demonstration data and is not verified production data.
+- Production workspace screens do not fall back to demo school records when `demoMode` is disabled.
+- No database migration, insert, update or delete was run remotely. No deployment or Git push was made.
