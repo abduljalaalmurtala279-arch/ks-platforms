@@ -201,12 +201,16 @@ async function loadAccess(user: User): Promise<AppAccess | null> {
   }
   if (!tenant?.school_id) throw new Error('This domain is not mapped to a school and your account has no single active school. Contact KS Core support.')
 
-  const membershipQuery = await client.from('school_memberships').select('school_id, roles!inner(role_key), profiles!inner(display_name)').eq('school_id', tenant.school_id).eq('user_id', user.id).eq('status', 'active').maybeSingle()
+  // school_memberships has an auth.users FK and a roles FK, but deliberately has
+  // no FK to profiles. Ask PostgREST for the role only; profile details are read
+  // separately so confirmation never fails on a nonexistent embedded relation.
+  const membershipQuery = await client.from('school_memberships').select('school_id, roles!inner(role_key)').eq('school_id', tenant.school_id).eq('user_id', user.id).eq('status', 'active').maybeSingle()
   if (membershipQuery.error) throw new Error('Your school membership could not be checked. Contact your school administrator.')
   if (!membershipQuery.data) throw new Error('Your account does not have active access to this school.')
-  const membership = membershipQuery.data as unknown as { school_id: string; roles: { role_key: RoleKey } | { role_key: RoleKey }[]; profiles: { display_name: string | null } | { display_name: string | null }[] }
+  const membership = membershipQuery.data as unknown as { school_id: string; roles: { role_key: RoleKey } | { role_key: RoleKey }[] }
   const roleRow = Array.isArray(membership.roles) ? membership.roles[0] : membership.roles
-  const profileRow = Array.isArray(membership.profiles) ? membership.profiles[0] : membership.profiles
+  const profileQuery = await client.from('profiles').select('display_name').eq('user_id', user.id).maybeSingle()
+  const displayName = profileQuery.data?.display_name || String(user.user_metadata?.owner_name ?? user.user_metadata?.display_name ?? user.email ?? 'School user')
   const permissionList = permissionKeys.filter((permission): permission is PermissionKey => !permission.startsWith('platform.'))
   const permissionResults = await Promise.all(permissionList.map(async (permission) => {
     const result = await client.rpc('has_school_permission', { p_school_id: membership.school_id, p_permission_key: permission })
@@ -218,7 +222,7 @@ async function loadAccess(user: User): Promise<AppAccess | null> {
     role: roleRow.role_key,
     schoolId: membership.school_id,
     schoolName: tenant.school_name,
-    displayName: profileRow.display_name || user.email || 'School user',
+    displayName,
     canManageStudents: grants.includes('students.manage') || roleRow.role_key === 'teacher',
     canManageAcademics: grants.includes('academics.manage'),
     canManageStaff: grants.includes('staff.manage'),
