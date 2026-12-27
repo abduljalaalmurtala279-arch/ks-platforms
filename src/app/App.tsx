@@ -48,6 +48,8 @@ export default function App() {
   })
   const [demoTenant, setDemoTenant] = useState<DemoTenant>(loadCurrentDemoTenant)
   const [sessionUser, setSessionUser] = useState<User | null>(null)
+  const [passwordRecovery, setPasswordRecovery] = useState(() => window.sessionStorage.getItem('ks.auth.password-recovery') === 'pending')
+  const [authInitialized, setAuthInitialized] = useState(demoMode)
   const [access, setAccess] = useState<AppAccess | null>(null)
   const [authLoading, setAuthLoading] = useState(!demoMode)
   const [authError, setAuthError] = useState('')
@@ -82,15 +84,26 @@ export default function App() {
       setAuthLoading(false)
       return
     }
+    const authClient = supabase
     let active = true
-    void supabase.auth.getSession().then(({ data, error }) => {
+    void authClient.auth.getSession().then(({ data, error }) => {
       if (!active) return
       if (error) setAuthError('Could not restore your sign-in session.')
+      setAuthInitialized(true)
       setSessionUser(data.session?.user ?? null)
       if (!data.session) setAuthLoading(false)
     })
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    const { data: { subscription } } = authClient.auth.onAuthStateChange((event, nextSession) => {
       if (!active) return
+      if (event === 'PASSWORD_RECOVERY') {
+        setAuthInitialized(true)
+        window.sessionStorage.setItem('ks.auth.password-recovery', 'pending')
+        setPasswordRecovery(true)
+        setAccess(null)
+        if (window.location.pathname !== '/auth/reset-password') navigate('/auth/reset-password')
+        // Avoid doing a Supabase request inside the auth callback; auth-js still holds its session lock there.
+        window.setTimeout(() => { void authClient.rpc('begin_password_recovery').then(({ error }) => { if (error) setAuthError('This reset link could not be secured. Request a new password reset link.') }) }, 0)
+      }
       setSessionUser(nextSession?.user ?? null)
       if (!nextSession) setAccess(null)
     })
@@ -102,7 +115,7 @@ export default function App() {
     // A recovery link creates a short-lived Supabase session. Keep that session
     // on the reset form instead of sending it through the normal workspace
     // resolver, which would redirect the user before they can choose a password.
-    if (pathname === '/auth/reset-password') {
+    if (pathname === '/auth/reset-password' || passwordRecovery) {
       setAccess(null)
       setAuthLoading(false)
       return
@@ -126,7 +139,7 @@ export default function App() {
       if (active) setAuthError(error instanceof Error ? error.message : 'Your school access could not be loaded.')
     }).finally(() => { if (active) setAuthLoading(false) })
     return () => { active = false }
-  }, [sessionUser, pathname])
+  }, [sessionUser, pathname, passwordRecovery])
 
   async function signIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -158,6 +171,8 @@ export default function App() {
     if (supabase) await supabase.auth.signOut()
     setSessionUser(null)
     setAccess(null)
+    window.sessionStorage.removeItem('ks.auth.password-recovery')
+    setPasswordRecovery(false)
     navigate('/login')
   }
 
@@ -193,7 +208,12 @@ export default function App() {
 
   if (pathname === '/access') return <PublicAccessPage onBack={() => navigate('/')} onChoose={(role) => navigate(`/login?role=${role}`)} />
 
-  if (pathname === '/auth/reset-password') return <PasswordResetScreen onBack={() => navigate('/login')} />
+  if (pathname === '/auth/reset-password') {
+    if (!authInitialized) return <div className="auth-loading"><span className="spinner" />Checking your secure reset link…</div>
+    if (!passwordRecovery || !sessionUser) return <PasswordResetUnavailable onBack={() => navigate('/login')} />
+    return <PasswordResetScreen onBack={() => void signOut()} onComplete={() => { window.sessionStorage.removeItem('ks.auth.password-recovery'); setPasswordRecovery(false); setSessionUser(null); setAccess(null); navigate('/login') }} />
+  }
+  if (passwordRecovery) return <PasswordResetScreen onBack={() => void signOut()} onComplete={() => { window.sessionStorage.removeItem('ks.auth.password-recovery'); setPasswordRecovery(false); setSessionUser(null); setAccess(null); navigate('/login') }} />
 
   if (authLoading) return <div className="auth-loading"><span className="spinner" />Checking your secure school access…</div>
   if (!sessionUser) return <LoginScreen platformLogin={['/creator', '/admin', '/platform'].includes(pathname)} audience={loginAudience} schoolCode={schoolCode} onSchoolCode={setSchoolCode} onChangeAudience={(role) => { setLoginAudience(role); navigate(`/login?role=${role}`) }} onBack={() => navigate('/access')} email={email} password={password} error={authError} configured={supabaseConfigured} onEmail={setEmail} onPassword={setPassword} onSubmit={signIn} onForgotPassword={() => void sendPasswordReset()} />
@@ -326,7 +346,7 @@ function LoginScreen(props: { platformLogin: boolean; audience: 'school' | 'teac
   return <main className="login-screen" style={loginStyle}><section className="login-brand-panel"><a className="login-brand" href="/"><span className="brand-mark">{schoolBrand?.logoUrl ? <img src={schoolBrand.logoUrl} alt={`${schoolBrand.name} logo`} /> : 'KS'}</span><strong>{schoolBrand?.name ?? 'KS'} <span>{schoolBrand ? 'Student & school portal' : 'School Management'}</span></strong></a><div className="login-brand-copy"><p className="section-kicker">{platformLogin ? 'PRIVATE PLATFORM ACCESS' : schoolBrand ? 'SCHOOL ACCESS' : 'A BETTER SCHOOL DAY'}</p><h1>{platformLogin ? 'Welcome, platform owner.' : schoolBrand ? `Welcome to ${schoolBrand.name}.` : <>Everything your school needs, <span>working together.</span></>}</h1><p>{platformLogin ? 'Sign in with your private KS platform administrator account.' : schoolBrand ? 'Sign in with the account provided by your school.' : 'Connected school operations, results and student experiences in one secure workspace.'}</p></div>{!schoolBrand && <div className="login-abstract" aria-hidden="true"><div /><div /><div /></div>}<div className="login-brand-footer">{schoolBrand ? schoolBrand.name : 'Built for Nigerian schools'}</div></section><section className="login-form-side"><div className="login-form-wrap"><p className="section-kicker">{platformLogin ? 'PRIVATE ADMINISTRATOR ACCESS' : 'SECURE SCHOOL ACCESS'}</p><h2>{audienceTitle}</h2><p className="login-subtitle">{platformLogin ? 'Use the email and password assigned to the KS platform owner.' : 'Sign in with the credentials issued for your school account.'}</p>{!platformLogin && <div className="login-audience-tabs" aria-label="Choose sign-in type">{roles.map((role) => <button type="button" key={role.id} className={audience === role.id ? 'selected' : ''} aria-current={audience === role.id ? 'page' : undefined} onClick={() => onChangeAudience(role.id)}>{role.label}</button>)}</div>}<form onSubmit={onSubmit} className="login-form">{audience === 'teacher' && <label className="field"><span>School code</span><input type="text" autoComplete="organization" required value={schoolCode} onChange={(event) => onSchoolCode(event.target.value)} placeholder="e.g. designs-academy" /><small>Enter the school code your administrator gave you.</small></label>}<label className="field"><span>{audience === 'teacher' ? 'Teacher email or username' : audience === 'student' ? 'Student account email' : 'Administrator email'}</span><input type="text" autoComplete="username" required value={email} onChange={(event) => onEmail(event.target.value)} placeholder={audience === 'teacher' ? 'School email or teacher username' : audience === 'student' ? 'Email attached to your student account' : 'you@school.edu.ng'} /></label><label className="field"><span>Password</span><span className="password-control"><input type={showPassword ? 'text' : 'password'} autoComplete="current-password" required value={password} onChange={(event) => onPassword(event.target.value)} /><button type="button" className="password-toggle" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword((visible) => !visible)}><Icon name={showPassword ? 'eye-off' : 'eye'} size={17} /></button></span><button type="button" className="text-link forgot-password" onClick={onForgotPassword}>Forgot password?</button></label>{audience === 'student' && <p className="login-account-note">Student portal access must be set up by your school. Registration numbers alone are not used to sign in.</p>}{error && <div className="notice notice-soft" role="status">{error}</div>}{!configured && <div className="notice notice-soft" role="status">Sign-in service is not configured for this build.</div>}<button className="button button-primary login-submit" disabled={!configured}><span>Sign in securely</span><Icon name="arrow" size={16} /></button></form><div className="login-security"><Icon name="check" size={16} /><span>Your account membership determines the school workspace and permissions.</span></div><button type="button" className="text-link login-back" onClick={onBack}>Back to public website</button></div><div className="login-footnote">Need an account? Contact your school administrator.</div></section></main>
 }
 
-function PasswordResetScreen({ onBack }: { onBack: () => void }) {
+function PasswordResetScreen({ onBack, onComplete }: { onBack: () => void; onComplete: () => void }) {
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -340,14 +360,23 @@ function PasswordResetScreen({ onBack }: { onBack: () => void }) {
     if (password !== confirmPassword) { setError('The passwords do not match.'); return }
     setSaving(true)
     try {
+      const { error: beginError } = await requireSupabase().rpc('begin_password_recovery')
+      if (beginError) throw beginError
       const { error: updateError } = await requireSupabase().auth.updateUser({ password })
       if (updateError) throw updateError
+      const { error: completeError } = await requireSupabase().rpc('complete_password_recovery')
+      if (completeError) throw completeError
       setMessage('Your password has been updated. You can now sign in with the new password.')
       await requireSupabase().auth.signOut()
+      onComplete()
     } catch (updateError) { setError(updateError instanceof Error ? updateError.message : 'The password could not be updated. Request a fresh reset link and try again.') }
     finally { setSaving(false) }
   }
   return <main className="public-form-page"><header className="public-header"><a href="/" className="public-brand"><img className="ks-core-logo" src="/ks-core-logo.png" alt="KS Core — School Management Platform" /></a></header><section className="access-demo-card password-reset-card"><p className="section-kicker">ACCOUNT SECURITY</p><h1>Choose a new password</h1><p>Use the password reset link sent to your account email.</p><form className="public-registration-form" onSubmit={(event) => void submit(event)}><label className="field"><span>New password</span><span className="password-control"><input required minLength={10} autoComplete="new-password" type={showPassword ? 'text' : 'password'} value={password} onChange={(event) => setPassword(event.target.value)} /><button type="button" className="password-toggle" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword((visible) => !visible)}><Icon name={showPassword ? 'eye-off' : 'eye'} size={17} /></button></span></label><label className="field"><span>Confirm new password</span><span className="password-control"><input required minLength={10} autoComplete="new-password" type={showConfirm ? 'text' : 'password'} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} /><button type="button" className="password-toggle" aria-label={showConfirm ? 'Hide confirmation password' : 'Show confirmation password'} onClick={() => setShowConfirm((visible) => !visible)}><Icon name={showConfirm ? 'eye-off' : 'eye'} size={17} /></button></span></label>{error && <div className="notice notice-error" role="alert">{error}</div>}{message && <div className="notice notice-success" role="status">{message}</div>}<button className="button button-primary public-register-submit" disabled={saving || !supabaseConfigured}>{saving ? 'Updating password…' : 'Update password'}</button></form><button type="button" className="text-link reset-back" onClick={onBack}>Return to sign in</button></section></main>
+}
+
+function PasswordResetUnavailable({ onBack }: { onBack: () => void }) {
+  return <main className="public-form-page"><section className="access-demo-card password-reset-card"><p className="section-kicker">ACCOUNT SECURITY</p><h1>Reset link unavailable</h1><p>This reset link is expired or has already been used. Request another password reset link to continue.</p><button className="button button-primary public-register-submit" onClick={onBack}>Return to sign in</button></section></main>
 }
 
 function AccessPendingScreen({ error, onSignOut }: { error: string; onSignOut: () => void }) {
