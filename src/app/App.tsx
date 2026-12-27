@@ -9,8 +9,9 @@ import { loadPlatformThemeSettings } from '../lib/themeRepository'
 import { loadSchoolBranding, type SchoolBranding } from '../lib/schoolBrandingRepository'
 import { permissionKeys, type PermissionKey } from '../lib/access'
 import { loadCurrentDemoTenant, saveCurrentDemoTenant, type DemoTenant } from '../lib/demoTenant'
-import { DemoAccessPage, PublicLandingPage, PublicSchoolPage, SchoolRegistrationPage } from '../features/public/PublicPages'
+import { DemoAccessPage, PublicAccessPage, PublicLandingPage, PublicSchoolPage, SchoolRegistrationPage } from '../features/public/PublicPages'
 import { demoRoleCan, loadDemoPlatformState } from '../lib/demoOperations'
+import { SchoolReviewPrompt } from '../features/public/SchoolReviewPrompt'
 import { pageTitle, workspaceForRole, workspaceItems, type NavItem, type Workspace } from './navigation'
 
 const DashboardPage = lazy(() => import('../features/dashboard/DashboardPage').then((module) => ({ default: module.DashboardPage })))
@@ -22,8 +23,9 @@ const StaffPage = lazy(() => import('../features/staff/StaffPage').then((module)
 const StudentsPage = lazy(() => import('../features/students/StudentsPage').then((module) => ({ default: module.StudentsPage })))
 const DesignSettingsPage = lazy(() => import('../features/platform-admin/DesignSettingsPage').then((module) => ({ default: module.DesignSettingsPage })))
 const SchoolBrandingPage = lazy(() => import('../features/school-dashboard/SchoolBrandingPage').then((module) => ({ default: module.SchoolBrandingPage })))
+const SchoolReviewsPage = lazy(() => import('../features/platform-admin/SchoolReviewsPage').then((module) => ({ default: module.SchoolReviewsPage })))
 
-type AppAccess = { role: RoleKey; schoolId: string; schoolName: string; displayName: string; canManageStudents: boolean; canManageAcademics: boolean; canManageStaff: boolean; canManageSettings: boolean; permissions: string[] }
+type AppAccess = { role: RoleKey; schoolId: string; schoolName: string; displayName: string; userId: string; canManageStudents: boolean; canManageAcademics: boolean; canManageStaff: boolean; canManageSettings: boolean; permissions: string[] }
 
 const demoNames: Record<RoleKey, string> = {
   platform_super_admin: 'Platform Admin', school_proprietor: 'School Proprietor', management: 'School Proprietor',
@@ -51,14 +53,26 @@ export default function App() {
   const [authError, setAuthError] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [schoolCode, setSchoolCode] = useState('')
+  const [loginAudience, setLoginAudience] = useState<'school' | 'teacher' | 'student'>(() => {
+    const value = new URLSearchParams(window.location.search).get('role')
+    return value === 'teacher' || value === 'student' ? value : 'school'
+  })
 
   function navigate(path: string) {
     if (path !== window.location.pathname) window.history.pushState({}, '', path)
-    setPathname(path)
+    const target = new URL(path, window.location.origin)
+    setPathname(target.pathname)
+    const role = target.searchParams.get('role')
+    if (target.pathname === '/login') setLoginAudience(role === 'teacher' || role === 'student' ? role : 'school')
   }
 
   useEffect(() => {
-    const onPopState = () => setPathname(window.location.pathname)
+    const onPopState = () => {
+      setPathname(window.location.pathname)
+      const role = new URLSearchParams(window.location.search).get('role')
+      if (window.location.pathname === '/login') setLoginAudience(role === 'teacher' || role === 'student' ? role : 'school')
+    }
     window.addEventListener('popstate', onPopState)
     return () => window.removeEventListener('popstate', onPopState)
   }, [])
@@ -85,6 +99,14 @@ export default function App() {
 
   useEffect(() => {
     if (demoMode) return
+    // A recovery link creates a short-lived Supabase session. Keep that session
+    // on the reset form instead of sending it through the normal workspace
+    // resolver, which would redirect the user before they can choose a password.
+    if (pathname === '/auth/reset-password') {
+      setAccess(null)
+      setAuthLoading(false)
+      return
+    }
     if (!sessionUser) {
       setAccess(null)
       setAuthLoading(false)
@@ -104,7 +126,7 @@ export default function App() {
       if (active) setAuthError(error instanceof Error ? error.message : 'Your school access could not be loaded.')
     }).finally(() => { if (active) setAuthLoading(false) })
     return () => { active = false }
-  }, [sessionUser])
+  }, [sessionUser, pathname])
 
   async function signIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -113,11 +135,13 @@ export default function App() {
     try {
       let loginEmail = email.trim()
       if (!loginEmail.includes('@')) {
+        if (loginAudience !== 'teacher') throw new Error(loginAudience === 'student' ? 'Student accounts sign in with the school-issued email address and password. Ask the school to set up account access if you only have a registration number.' : 'Enter the school administrator email address.')
         const username = loginEmail.toLowerCase()
         if (!/^[a-z][a-z0-9._-]{2,31}$/.test(username)) throw new Error('Enter your school email or a valid teacher username.')
-        const { data: resolved, error: resolveError } = await requireSupabase().rpc('resolve_school_for_host', { p_host: window.location.hostname })
+        if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(schoolCode.trim().toLowerCase())) throw new Error('Enter the school code shown by your school administrator.')
+        const { data: resolved, error: resolveError } = await requireSupabase().rpc('resolve_school_for_login', { p_school_code: schoolCode.trim().toLowerCase() })
         const tenant = Array.isArray(resolved) ? resolved[0] : resolved
-        if (resolveError || !tenant?.school_id) throw new Error('Teacher username sign-in must be opened on your school’s website.')
+        if (resolveError || !tenant?.school_id) throw new Error('That school code could not be found or is not active. Check the code with your school.')
         loginEmail = `${username}.${String(tenant.school_id).replaceAll('-', '')}@staff.kscore.invalid`
       }
       const { data, error } = await requireSupabase().auth.signInWithPassword({ email: loginEmail, password })
@@ -130,6 +154,7 @@ export default function App() {
   }
 
   async function signOut() {
+    if (access?.schoolId && access.userId) window.sessionStorage.removeItem(`ks.review.session.${access.schoolId}.${access.userId}`)
     if (supabase) await supabase.auth.signOut()
     setSessionUser(null)
     setAccess(null)
@@ -166,23 +191,25 @@ export default function App() {
 
   if (pathname === '/register-school') return <SchoolRegistrationPage onBack={() => navigate('/')} onRegistered={() => navigate('/login')} />
 
+  if (pathname === '/access') return <PublicAccessPage onBack={() => navigate('/')} onChoose={(role) => navigate(`/login?role=${role}`)} />
+
   if (pathname === '/auth/reset-password') return <PasswordResetScreen onBack={() => navigate('/login')} />
 
   if (authLoading) return <div className="auth-loading"><span className="spinner" />Checking your secure school access…</div>
-  if (!sessionUser) return <LoginScreen email={email} password={password} error={authError} configured={supabaseConfigured} onEmail={setEmail} onPassword={setPassword} onSubmit={signIn} onForgotPassword={() => void sendPasswordReset()} />
+  if (!sessionUser) return <LoginScreen platformLogin={['/creator', '/admin', '/platform'].includes(pathname)} audience={loginAudience} schoolCode={schoolCode} onSchoolCode={setSchoolCode} onChangeAudience={(role) => { setLoginAudience(role); navigate(`/login?role=${role}`) }} onBack={() => navigate('/access')} email={email} password={password} error={authError} configured={supabaseConfigured} onEmail={setEmail} onPassword={setPassword} onSubmit={signIn} onForgotPassword={() => void sendPasswordReset()} />
   if (!access) return <AccessPendingScreen error={authError} onSignOut={signOut} />
 
   const workspace = workspaceForRole(access.role)
   const prefix = basePath(workspace)
   const normalizedPath = pathname.startsWith(prefix) ? pathname : prefix
-  return <AppShell workspace={workspace} pathname={normalizedPath} role={access.role} schoolId={access.schoolId} schoolName={access.schoolName} displayName={access.displayName} canManageStudents={access.canManageStudents} canManageAcademics={access.canManageAcademics} canManageStaff={access.canManageStaff} canManageSettings={access.canManageSettings} permissions={access.permissions} mobileNavOpen={mobileNavOpen} setMobileNavOpen={setMobileNavOpen} onNavigate={navigate} onSignOut={signOut} />
+  return <AppShell workspace={workspace} pathname={normalizedPath} role={access.role} schoolId={access.schoolId} schoolName={access.schoolName} displayName={access.displayName} userId={access.userId} canManageStudents={access.canManageStudents} canManageAcademics={access.canManageAcademics} canManageStaff={access.canManageStaff} canManageSettings={access.canManageSettings} permissions={access.permissions} mobileNavOpen={mobileNavOpen} setMobileNavOpen={setMobileNavOpen} onNavigate={navigate} onSignOut={signOut} />
 }
 
 async function loadAccess(user: User): Promise<AppAccess | null> {
   const client = requireSupabase()
   const adminQuery = await client.from('platform_super_admins').select('user_id').eq('user_id', user.id).maybeSingle()
   if (adminQuery.error) throw new Error('The platform access check is unavailable. Confirm the access-control migration is installed.')
-  if (adminQuery.data) return { role: 'platform_super_admin', schoolId: '', schoolName: 'KS Platform', displayName: user.email ?? 'Platform administrator', canManageStudents: false, canManageAcademics: false, canManageStaff: false, canManageSettings: false, permissions: permissionKeys.filter((permission) => permission.startsWith('platform.')) }
+  if (adminQuery.data) return { role: 'platform_super_admin', schoolId: '', schoolName: 'KS Platform', displayName: user.email ?? 'Platform administrator', userId: user.id, canManageStudents: false, canManageAcademics: false, canManageStaff: false, canManageSettings: false, permissions: permissionKeys.filter((permission) => permission.startsWith('platform.')) }
 
   const host = window.location.hostname.toLowerCase()
   const tenantQuery = await client.rpc('resolve_school_for_host', { p_host: host })
@@ -223,6 +250,7 @@ async function loadAccess(user: User): Promise<AppAccess | null> {
     schoolId: membership.school_id,
     schoolName: tenant.school_name,
     displayName,
+    userId: user.id,
     canManageStudents: grants.includes('students.manage') || roleRow.role_key === 'teacher',
     canManageAcademics: grants.includes('academics.manage'),
     canManageStaff: grants.includes('staff.manage'),
@@ -232,11 +260,11 @@ async function loadAccess(user: User): Promise<AppAccess | null> {
 }
 
 function AppShell(props: {
-  workspace: Workspace; pathname: string; role: RoleKey; schoolId: string; schoolName: string; displayName: string;
+  workspace: Workspace; pathname: string; role: RoleKey; schoolId: string; schoolName: string; displayName: string; userId?: string;
   canManageStudents: boolean; canManageAcademics: boolean; canManageStaff: boolean; canManageSettings: boolean; permissions: string[]; mobileNavOpen: boolean; setMobileNavOpen: (open: boolean) => void; onNavigate: (path: string) => void;
   onSignOut: () => void; demoRole?: RoleKey; onDemoRoleChange?: (role: RoleKey) => void;
 }) {
-  const { workspace, pathname, role, schoolId, schoolName, displayName, canManageStudents, canManageAcademics, canManageStaff, canManageSettings, permissions, mobileNavOpen, setMobileNavOpen, onNavigate, onSignOut, demoRole, onDemoRoleChange } = props
+  const { workspace, pathname, role, schoolId, schoolName, displayName, userId, canManageStudents, canManageAcademics, canManageStaff, canManageSettings, permissions, mobileNavOpen, setMobileNavOpen, onNavigate, onSignOut, demoRole, onDemoRoleChange } = props
   const [platformTheme, setPlatformTheme] = useState<ThemeSettings>(defaultThemeSettings)
   const [schoolBranding, setSchoolBranding] = useState<SchoolBranding | null>(null)
   useEffect(() => {
@@ -267,14 +295,15 @@ function AppShell(props: {
     <Sidebar workspace={workspace} pathname={activeItem.path} onNavigate={onNavigate} schoolName={schoolName} displayName={displayName} role={role} permissions={permissions} schoolLogoUrl={schoolBranding?.logoUrl ?? null} open={mobileNavOpen} onClose={() => setMobileNavOpen(false)} />
     <main className="main-area">
       <header className="app-topbar"><div className="topbar-left"><button className="mobile-menu" aria-label="Open navigation" onClick={() => setMobileNavOpen(true)}><Icon name="menu" size={19} /></button><div className="breadcrumb"><span>{workspace === 'platform' ? 'Platform' : workspace === 'student' ? 'Student Portal' : schoolName}</span><Icon name="chevron" size={14} /><strong>{pageTitle(workspace, activeItem.path)}</strong></div></div><div className="topbar-actions">{demoMode && <span className="demo-badge"><i /> LOCAL DEMO</span>}{demoRole && onDemoRoleChange && <label className="demo-role"><span>Preview role</span><select value={demoRoleOptions.some((candidate) => candidate === demoRole) ? demoRole : 'school_proprietor'} onChange={(event) => onDemoRoleChange(event.target.value as RoleKey)}>{demoRoleOptions.map((key) => <option value={key} key={key}>{demoNames[key]}</option>)}</select></label>}<button className="topbar-icon" aria-label="Open announcements" title="Open announcements" onClick={() => onNavigate(workspace === 'platform' ? '/platform/audit' : workspace === 'student' ? '/portal/announcements' : '/school/announcements')}><Icon name="bell" size={18} /></button><span className="topbar-divider" /><button className="profile-button" onClick={onSignOut} title="Sign out"><span className="profile-avatar">{initials(displayName)}</span><span className="profile-details"><strong>{displayName}</strong><small>{roleLabel(role)}</small></span><Icon name="logout" size={15} /></button></div></header>
-      <div className="page-scroll" key={`${workspace}:${schoolId}:${activeItem.key}`}><Suspense fallback={<div className="page-content page-skeleton" role="status"><span className="skeleton-line skeleton-short" /><span className="skeleton-line skeleton-title" /><span className="skeleton-line skeleton-wide" /><div className="skeleton-grid"><i /><i /><i /><i /></div><span className="sr-only">Loading workspace.</span></div>}>{activeItem.key === 'design' && workspace === 'platform' ? <DesignSettingsPage onSaved={setPlatformTheme} /> : activeItem.key === 'settings' && workspace === 'school' ? <SchoolBrandingPage schoolId={schoolId} schoolName={schoolName} canManage={canManageSettings} onSaved={setSchoolBranding} onNavigate={onNavigate} /> : activeItem.key === 'dashboard' ? <DashboardPage workspace={workspace} schoolId={schoolId} schoolName={schoolName} displayName={displayName} role={role} permissions={permissions} onNavigate={onNavigate} /> : activeItem.key === 'students' && workspace === 'school' ? <StudentsPage schoolId={schoolId} canManage={canManageStudents} assignedTeacherName={role === 'teacher' ? displayName : undefined} /> : ['classes','subjects'].includes(activeItem.key) && workspace === 'school' ? <AcademicCatalogPage key={activeItem.key} schoolId={schoolId} canManage={canManageAcademics} initialTab={activeItem.key === 'subjects' ? 'subjects' : 'classes'} /> : activeItem.key === 'sessions' && workspace === 'school' ? <SessionsPage schoolId={schoolId} canManage={canManageAcademics} /> : activeItem.key === 'teacher-assignments' && workspace === 'school' ? <TeacherAssignmentsPage schoolId={schoolId} canManage={canManageAcademics} /> : activeItem.key === 'staff' && workspace === 'school' ? <StaffPage schoolId={schoolId} canManage={canManageStaff} onNavigate={onNavigate} /> : ['finance','results','announcements','resources','assignments','reports','roles','profile','subjects'].includes(activeItem.key) || workspace === 'platform' && ['schools','subscriptions','payments','reports','audit'].includes(activeItem.key) ? <OperationsPage pageKey={activeItem.key} workspace={workspace} role={role} schoolId={schoolId} schoolName={schoolName} displayName={displayName} permissions={permissions} onNavigate={onNavigate} /> : <ModulePage item={activeItem} workspace={workspace} schoolName={schoolName} />}</Suspense></div>
+      <div className="page-scroll" key={`${workspace}:${schoolId}:${activeItem.key}`}><Suspense fallback={<div className="page-content page-skeleton" role="status"><span className="skeleton-line skeleton-short" /><span className="skeleton-line skeleton-title" /><span className="skeleton-line skeleton-wide" /><div className="skeleton-grid"><i /><i /><i /><i /></div><span className="sr-only">Loading workspace.</span></div>}>{activeItem.key === 'reviews' && workspace === 'platform' ? <SchoolReviewsPage /> : activeItem.key === 'design' && workspace === 'platform' ? <DesignSettingsPage onSaved={setPlatformTheme} /> : activeItem.key === 'settings' && workspace === 'school' ? <SchoolBrandingPage schoolId={schoolId} schoolName={schoolName} canManage={canManageSettings} onSaved={setSchoolBranding} onNavigate={onNavigate} /> : activeItem.key === 'dashboard' ? <DashboardPage workspace={workspace} schoolId={schoolId} schoolName={schoolName} displayName={displayName} role={role} permissions={permissions} onNavigate={onNavigate} /> : activeItem.key === 'students' && workspace === 'school' ? <StudentsPage schoolId={schoolId} canManage={canManageStudents} assignedTeacherName={role === 'teacher' ? displayName : undefined} /> : ['classes','subjects'].includes(activeItem.key) && workspace === 'school' ? <AcademicCatalogPage key={activeItem.key} schoolId={schoolId} canManage={canManageAcademics} initialTab={activeItem.key === 'subjects' ? 'subjects' : 'classes'} /> : activeItem.key === 'sessions' && workspace === 'school' ? <SessionsPage schoolId={schoolId} canManage={canManageAcademics} /> : activeItem.key === 'teacher-assignments' && workspace === 'school' ? <TeacherAssignmentsPage schoolId={schoolId} canManage={canManageAcademics} /> : activeItem.key === 'staff' && workspace === 'school' ? <StaffPage schoolId={schoolId} canManage={canManageStaff} onNavigate={onNavigate} /> : ['finance','results','announcements','resources','assignments','reports','roles','profile','subjects'].includes(activeItem.key) || workspace === 'platform' && ['schools','subscriptions','payments','reports','audit'].includes(activeItem.key) ? <OperationsPage pageKey={activeItem.key} workspace={workspace} role={role} schoolId={schoolId} schoolName={schoolName} displayName={displayName} permissions={permissions} onNavigate={onNavigate} /> : <ModulePage item={activeItem} workspace={workspace} schoolName={schoolName} />}</Suspense></div>
       <footer className="app-footer"><span>KS Core School Management Platform © 2026</span><span>Secure school workspace</span></footer>
     </main>
+    {workspace === 'school' && canManageSettings && userId && <SchoolReviewPrompt schoolId={schoolId} schoolName={schoolName} userId={userId} reviewerName={displayName} />}
   </div>
 }
 
-function LoginScreen(props: { email: string; password: string; error: string; configured: boolean; onEmail: (value: string) => void; onPassword: (value: string) => void; onSubmit: (event: FormEvent<HTMLFormElement>) => void; onForgotPassword: () => void }) {
-  const { email, password, error, configured, onEmail, onPassword, onSubmit, onForgotPassword } = props
+function LoginScreen(props: { platformLogin: boolean; audience: 'school' | 'teacher' | 'student'; schoolCode: string; onSchoolCode: (value: string) => void; onChangeAudience: (role: 'school' | 'teacher' | 'student') => void; onBack: () => void; email: string; password: string; error: string; configured: boolean; onEmail: (value: string) => void; onPassword: (value: string) => void; onSubmit: (event: FormEvent<HTMLFormElement>) => void; onForgotPassword: () => void }) {
+  const { platformLogin, audience, schoolCode, onSchoolCode, onChangeAudience, onBack, email, password, error, configured, onEmail, onPassword, onSubmit, onForgotPassword } = props
   const [showPassword, setShowPassword] = useState(false)
   const [schoolBrand, setSchoolBrand] = useState<{ name: string; logoUrl: string | null; primaryColor: string | null; secondaryColor: string | null; accentColor: string | null } | null>(null)
   useEffect(() => {
@@ -292,7 +321,9 @@ function LoginScreen(props: { email: string; password: string; error: string; co
   }, [configured])
   const primary = schoolBrand?.primaryColor ?? '#56616B'
   const loginStyle: CSSProperties = schoolBrand ? { '--brand-primary': primary, '--brand-primary-hover': primary, '--brand-ink': schoolBrand.secondaryColor ?? '#293139', '--brand-accent': schoolBrand.accentColor ?? '#9E7C45', '--brand-selected': `color-mix(in srgb, ${primary} 9%, white)` } as CSSProperties : {}
-  return <main className="login-screen" style={loginStyle}><section className="login-brand-panel"><a className="login-brand" href="/"><span className="brand-mark">{schoolBrand?.logoUrl ? <img src={schoolBrand.logoUrl} alt={`${schoolBrand.name} logo`} /> : 'KS'}</span><strong>{schoolBrand?.name ?? 'KS'} <span>{schoolBrand ? 'Student & school portal' : 'School Management'}</span></strong></a><div className="login-brand-copy"><p className="section-kicker">{schoolBrand ? 'SCHOOL ACCESS' : 'A BETTER SCHOOL DAY'}</p><h1>{schoolBrand ? `Welcome to ${schoolBrand.name}.` : <>Everything your school needs, <span>working together.</span></>}</h1><p>{schoolBrand ? 'Sign in with the account provided by your school.' : 'Connected school operations, results and student experiences in one secure workspace.'}</p></div>{!schoolBrand && <div className="login-abstract" aria-hidden="true"><div /><div /><div /></div>}<div className="login-brand-footer">{schoolBrand ? schoolBrand.name : 'Built for Nigerian schools'}</div></section><section className="login-form-side"><div className="login-form-wrap"><p className="section-kicker">SECURE ACCESS</p><h2>Sign in to your workspace</h2><p className="login-subtitle">Use the account provided by your school or platform administrator.</p><form onSubmit={onSubmit} className="login-form"><label className="field"><span>Email or teacher username</span><input type="text" autoComplete="username" required value={email} onChange={(event) => onEmail(event.target.value)} placeholder="Email or username on your school website" /></label><label className="field"><span>Password</span><span className="password-control"><input type={showPassword ? 'text' : 'password'} autoComplete="current-password" required value={password} onChange={(event) => onPassword(event.target.value)} /><button type="button" className="password-toggle" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword((visible) => !visible)}><Icon name={showPassword ? 'eye-off' : 'eye'} size={17} /></button></span><button type="button" className="text-link forgot-password" onClick={onForgotPassword}>Forgot password?</button></label>{error && <div className="notice notice-soft" role="status">{error}</div>}{!configured && <div className="notice notice-soft" role="status">Add the Supabase URL and publishable key to `.env.local` to enable sign-in.</div>}<button className="button button-primary login-submit" disabled={!configured}><span>Sign in securely</span><Icon name="arrow" size={16} /></button></form><div className="login-security"><Icon name="check" size={16} /><span>Your school's domain and membership determine the workspace you can access.</span></div></div><div className="login-footnote">Need access? Contact your school administrator.</div></section></main>
+  const audienceTitle = platformLogin ? 'Platform owner sign in' : audience === 'teacher' ? 'Teacher sign in' : audience === 'student' ? 'Student sign in' : 'School management sign in'
+  const roles: Array<{ id: 'school' | 'teacher' | 'student'; label: string }> = [{ id: 'school', label: 'School management' }, { id: 'teacher', label: 'Teacher' }, { id: 'student', label: 'Student' }]
+  return <main className="login-screen" style={loginStyle}><section className="login-brand-panel"><a className="login-brand" href="/"><span className="brand-mark">{schoolBrand?.logoUrl ? <img src={schoolBrand.logoUrl} alt={`${schoolBrand.name} logo`} /> : 'KS'}</span><strong>{schoolBrand?.name ?? 'KS'} <span>{schoolBrand ? 'Student & school portal' : 'School Management'}</span></strong></a><div className="login-brand-copy"><p className="section-kicker">{platformLogin ? 'PRIVATE PLATFORM ACCESS' : schoolBrand ? 'SCHOOL ACCESS' : 'A BETTER SCHOOL DAY'}</p><h1>{platformLogin ? 'Welcome, platform owner.' : schoolBrand ? `Welcome to ${schoolBrand.name}.` : <>Everything your school needs, <span>working together.</span></>}</h1><p>{platformLogin ? 'Sign in with your private KS platform administrator account.' : schoolBrand ? 'Sign in with the account provided by your school.' : 'Connected school operations, results and student experiences in one secure workspace.'}</p></div>{!schoolBrand && <div className="login-abstract" aria-hidden="true"><div /><div /><div /></div>}<div className="login-brand-footer">{schoolBrand ? schoolBrand.name : 'Built for Nigerian schools'}</div></section><section className="login-form-side"><div className="login-form-wrap"><p className="section-kicker">{platformLogin ? 'PRIVATE ADMINISTRATOR ACCESS' : 'SECURE SCHOOL ACCESS'}</p><h2>{audienceTitle}</h2><p className="login-subtitle">{platformLogin ? 'Use the email and password assigned to the KS platform owner.' : 'Sign in with the credentials issued for your school account.'}</p>{!platformLogin && <div className="login-audience-tabs" aria-label="Choose sign-in type">{roles.map((role) => <button type="button" key={role.id} className={audience === role.id ? 'selected' : ''} aria-current={audience === role.id ? 'page' : undefined} onClick={() => onChangeAudience(role.id)}>{role.label}</button>)}</div>}<form onSubmit={onSubmit} className="login-form">{audience === 'teacher' && <label className="field"><span>School code</span><input type="text" autoComplete="organization" required value={schoolCode} onChange={(event) => onSchoolCode(event.target.value)} placeholder="e.g. designs-academy" /><small>Enter the school code your administrator gave you.</small></label>}<label className="field"><span>{audience === 'teacher' ? 'Teacher email or username' : audience === 'student' ? 'Student account email' : 'Administrator email'}</span><input type="text" autoComplete="username" required value={email} onChange={(event) => onEmail(event.target.value)} placeholder={audience === 'teacher' ? 'School email or teacher username' : audience === 'student' ? 'Email attached to your student account' : 'you@school.edu.ng'} /></label><label className="field"><span>Password</span><span className="password-control"><input type={showPassword ? 'text' : 'password'} autoComplete="current-password" required value={password} onChange={(event) => onPassword(event.target.value)} /><button type="button" className="password-toggle" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword((visible) => !visible)}><Icon name={showPassword ? 'eye-off' : 'eye'} size={17} /></button></span><button type="button" className="text-link forgot-password" onClick={onForgotPassword}>Forgot password?</button></label>{audience === 'student' && <p className="login-account-note">Student portal access must be set up by your school. Registration numbers alone are not used to sign in.</p>}{error && <div className="notice notice-soft" role="status">{error}</div>}{!configured && <div className="notice notice-soft" role="status">Sign-in service is not configured for this build.</div>}<button className="button button-primary login-submit" disabled={!configured}><span>Sign in securely</span><Icon name="arrow" size={16} /></button></form><div className="login-security"><Icon name="check" size={16} /><span>Your account membership determines the school workspace and permissions.</span></div><button type="button" className="text-link login-back" onClick={onBack}>Back to public website</button></div><div className="login-footnote">Need an account? Contact your school administrator.</div></section></main>
 }
 
 function PasswordResetScreen({ onBack }: { onBack: () => void }) {
