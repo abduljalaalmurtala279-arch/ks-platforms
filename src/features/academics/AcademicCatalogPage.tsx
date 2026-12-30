@@ -4,13 +4,14 @@ import { PageIntro } from '../../components/PageIntro'
 import { createClassArm, createSubject, listClasses, listSubjects, type SubjectOption } from '../../lib/schoolCatalog'
 import { allocationLanes, type AllocationPathway, type SubjectAllocation } from '../../lib/allocation'
 import { listSubjectAllocations, removeSubjectAllocation, saveSubjectAllocation } from '../../lib/subjectAllocationRepository'
-import { demoMode } from '../../lib/supabase'
-import { listStudents } from '../../lib/studentRepository'
+import { demoMode, requireSupabase } from '../../lib/supabase'
+import { listStudents, type StudentRecord } from '../../lib/studentRepository'
 
 type Props = { schoolId: string; canManage: boolean; initialTab?: Tab }
 type Tab = 'classes' | 'subjects'
 type SchoolClass = { id: string; name: string; sortOrder: number; arms: Array<{ id: string; className: string; armName: string }> }
 type LevelBand = 'foundation' | 'junior' | 'senior'
+type StudentAccessCard = { studentId: string; fullName: string; registrationNumber: string; accessCode: string }
 const schoolClassNames = ['Playgroup', 'Creche', ...Array.from({ length: 5 }, (_, index) => `Nursery ${index + 1}`), ...Array.from({ length: 6 }, (_, index) => `Primary ${index + 1}`), 'JSS1', 'JSS2', 'JSS3', 'SS1', 'SS2', 'SS3']
 function levelBand(name: string): LevelBand { return name.startsWith('SS') ? 'senior' : name.startsWith('JSS') ? 'junior' : 'foundation' }
 
@@ -26,6 +27,12 @@ export function AcademicCatalogPage({ schoolId, canManage, initialTab = 'classes
   const [level, setLevel] = useState<LevelBand>(initialTab === 'subjects' ? 'junior' : 'foundation')
   const [studentCounts, setStudentCounts] = useState<Record<string, number>>({})
   const [studentArmCounts, setStudentArmCounts] = useState<Record<string, number>>({})
+  const [students, setStudents] = useState<StudentRecord[]>([])
+  const [activeArm, setActiveArm] = useState<{ id: string; className: string; armName: string } | null>(null)
+  const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([])
+  const [accessCards, setAccessCards] = useState<StudentAccessCard[]>([])
+  const [accessBusy, setAccessBusy] = useState(false)
+  const [accessError, setAccessError] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [allocationError, setAllocationError] = useState('')
@@ -50,6 +57,7 @@ export function AcademicCatalogPage({ schoolId, canManage, initialTab = 'classes
       setClasses(orderedClasses)
       setSubjects(subjectRows)
       setAllocations(allocationRows)
+      setStudents(studentRows)
       setStudentCounts(studentRows.reduce<Record<string, number>>((counts, student) => { const className = student.classLabel.split(' · ')[0].trim().toUpperCase(); counts[className] = (counts[className] ?? 0) + 1; return counts }, {}))
       setStudentArmCounts(studentRows.reduce<Record<string, number>>((counts, student) => { const [className, armName] = student.classLabel.split(' · ').map((part) => part.trim().toUpperCase()); if (className && armName) { const key = `${className}|${armName}`; counts[key] = (counts[key] ?? 0) + 1 } return counts }, {}))
       setAllocationClassId((current) => orderedClasses.some((item) => item.id === current && levelBand(item.name) === level) ? current : orderedClasses.find((item) => levelBand(item.name) === level)?.id ?? '')
@@ -63,6 +71,28 @@ export function AcademicCatalogPage({ schoolId, canManage, initialTab = 'classes
   const levelClasses = classes.filter((item) => levelBand(item.name) === level)
   const selectedClass = levelClasses.find((item) => item.id === allocationClassId) ?? null
   const classAllocations = useMemo(() => allocations.filter((item) => item.classId === allocationClassId), [allocations, allocationClassId])
+  const activeArmStudents = useMemo(() => activeArm ? students.filter((student) => student.classArmId === activeArm.id) : [], [activeArm, students])
+
+  async function generateStudentCodes(studentIds?: string[]) {
+    if (!activeArm) return
+    setAccessBusy(true)
+    setAccessError('')
+    setAccessCards([])
+    try {
+      if (demoMode) {
+        const target = studentIds?.length ? activeArmStudents.filter((student) => studentIds.includes(student.id)) : activeArmStudents.filter((student) => student.status === 'active')
+        setAccessCards(target.map((student) => ({ studentId: student.id, fullName: student.fullName, registrationNumber: student.registrationNumber, accessCode: String([...student.id].reduce((sum, character) => (sum * 31 + character.charCodeAt(0)) >>> 0, 7) % 100_000_000).padStart(8, '0') })))
+        return
+      }
+      const { data, error: invokeError } = await requireSupabase().functions.invoke('student-access', { body: { action: 'codes', school_id: schoolId, class_arm_id: activeArm.id, ...(studentIds?.length ? { student_ids: studentIds } : {}) } })
+      if (invokeError) throw invokeError
+      const response = data as { records?: StudentAccessCard[]; error?: string }
+      if (!Array.isArray(response?.records) || !response.records.length) throw new Error(response?.error ?? 'No active students were found for this class.')
+      setAccessCards(response.records)
+    } catch (caught) {
+      setAccessError(caught instanceof Error ? caught.message : 'Student access codes could not be generated.')
+    } finally { setAccessBusy(false) }
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -130,6 +160,8 @@ export function AcademicCatalogPage({ schoolId, canManage, initialTab = 'classes
       <div className="allocation-footer"><span>{selectedClass ? `${classAllocations.length} allocation${classAllocations.length === 1 ? '' : 's'} configured for ${selectedClass.name}` : 'Allocation settings are school-scoped.'}</span><span>Changes here never use gender to select a pathway.</span></div>
     </section>}
 
-    <section className="panel data-panel"><div className="panel-header"><div><h2>{tab === 'classes' ? 'School classes' : 'Subject catalogue'}</h2><p>Classes are shown in school order with their enrolled student counts.</p></div><button className="icon-button" aria-label="Refresh catalogue" onClick={() => void refresh()}><Icon name="history" size={16} /></button></div>{loading ? <div className="table-loading" role="status"><span className="spinner" /> Loading academic catalogue.</div> : tab === 'classes' ? classes.length === 0 ? <div className="table-empty"><h3>No classes configured</h3><p>Add the school’s JSS and SS class arms to begin academic setup.</p>{canManage && <button className="button button-secondary" onClick={() => setShowForm(true)}>Add first class arm</button>}</div> : <div className="catalog-class-grid">{classes.map((item) => <article className="catalog-class-card" key={item.id}><div className="catalog-class-icon"><Icon name="school" size={19} /></div><div className="catalog-class-title"><strong>{item.name}</strong><small>{levelBand(item.name) === 'foundation' ? 'Early years & primary' : levelBand(item.name) === 'junior' ? 'Junior secondary' : 'Senior secondary'}</small></div><span className="catalog-arm-count">{studentCounts[item.name.toUpperCase()] ?? 0} students</span><div className="catalog-arm-list">{item.arms.length ? item.arms.map((arm) => <span className="catalog-arm-chip" key={arm.id}>{arm.armName} · {studentArmCounts[item.name.toUpperCase() + '|' + arm.armName.toUpperCase()] ?? 0}</span>) : <span className="catalog-no-arms">No arms yet</span>}</div></article>)}</div> : subjects.length === 0 ? <div className="table-empty"><h3>No subjects configured</h3><p>Add subjects and categorize them for your school.</p>{canManage && <button className="button button-secondary" onClick={() => setShowForm(true)}>Add first subject</button>}</div> : <div className="table-scroll"><table className="data-table"><thead><tr><th>Subject</th><th>Code</th><th>Category</th><th>Status</th></tr></thead><tbody>{subjects.map((subject) => <tr key={subject.id}><td><strong>{subject.name}</strong></td><td>{subject.code || '—'}</td><td><span className={`pathway-tag pathway-${subject.category}`}>{subject.category.replaceAll('_', ' ')}</span></td><td><span className={`status-tag ${subject.isActive ? 'status-active' : 'status-inactive'}`}><i />{subject.isActive ? 'Active' : 'Inactive'}</span></td></tr>)}</tbody></table></div>}</section>
+    <section className="panel data-panel"><div className="panel-header"><div><h2>{tab === 'classes' ? 'School classes' : 'Subject catalogue'}</h2><p>{tab === 'classes' ? 'Select any class arm to view its students and print their access cards.' : 'Classes are shown in school order with their enrolled student counts.'}</p></div><button className="icon-button" aria-label="Refresh catalogue" onClick={() => void refresh()}><Icon name="history" size={16} /></button></div>{loading ? <div className="table-loading" role="status"><span className="spinner" /> Loading academic catalogue.</div> : tab === 'classes' ? classes.length === 0 ? <div className="table-empty"><h3>No classes configured</h3><p>Add the school’s JSS and SS class arms to begin academic setup.</p>{canManage && <button className="button button-secondary" onClick={() => setShowForm(true)}>Add first class arm</button>}</div> : <div className="catalog-class-grid">{classes.map((item) => <article className="catalog-class-card" key={item.id}><div className="catalog-class-icon"><Icon name="school" size={19} /></div><div className="catalog-class-title"><strong>{item.name}</strong><small>{levelBand(item.name) === 'foundation' ? 'Early years & primary' : levelBand(item.name) === 'junior' ? 'Junior secondary' : 'Senior secondary'}</small></div><span className="catalog-arm-count">{studentCounts[item.name.toUpperCase()] ?? 0} students</span><div className="catalog-arm-list">{item.arms.length ? item.arms.map((arm) => <button type="button" className={`catalog-arm-chip catalog-arm-button ${activeArm?.id === arm.id ? 'selected' : ''}`} key={arm.id} onClick={() => { setActiveArm(arm); setSelectedStudentIds([]); setAccessCards([]); setAccessError('') }}>{arm.armName} · {studentArmCounts[item.name.toUpperCase() + '|' + arm.armName.toUpperCase()] ?? 0} · View students</button>) : <span className="catalog-no-arms">No arms yet</span>}</div></article>)}</div> : subjects.length === 0 ? <div className="table-empty"><h3>No subjects configured</h3><p>Add subjects and categorize them for your school.</p>{canManage && <button className="button button-secondary" onClick={() => setShowForm(true)}>Add first subject</button>}</div> : <div className="table-scroll"><table className="data-table"><thead><tr><th>Subject</th><th>Code</th><th>Category</th><th>Status</th></tr></thead><tbody>{subjects.map((subject) => <tr key={subject.id}><td><strong>{subject.name}</strong></td><td>{subject.code || '—'}</td><td><span className={`pathway-tag pathway-${subject.category}`}>{subject.category.replaceAll('_', ' ')}</span></td><td><span className={`status-tag ${subject.isActive ? 'status-active' : 'status-inactive'}`}><i />{subject.isActive ? 'Active' : 'Inactive'}</span></td></tr>)}</tbody></table></div>}</section>
+
+    {tab === 'classes' && activeArm && <section className="panel class-student-panel"><div className="panel-header"><div><p className="section-kicker">{activeArm.className} · {activeArm.armName}</p><h2>Students in this class</h2><p>{activeArmStudents.length} student{activeArmStudents.length === 1 ? '' : 's'} · select students to print specific access cards</p></div><button className="icon-button" aria-label="Close class students" onClick={() => { setActiveArm(null); setSelectedStudentIds([]); setAccessCards([]) }}><Icon name="close" size={17} /></button></div>{activeArmStudents.length ? <><div className="class-student-actions">{canManage && <label className="selection-toggle"><input type="checkbox" checked={selectedStudentIds.length === activeArmStudents.length && activeArmStudents.length > 0} onChange={(event) => setSelectedStudentIds(event.target.checked ? activeArmStudents.map((student) => student.id) : [])} /> Select all students</label>}<span>{selectedStudentIds.length ? `${selectedStudentIds.length} selected` : 'All students'}</span>{canManage && <><button className="button button-secondary" disabled={accessBusy} onClick={() => void generateStudentCodes()}>{accessBusy ? 'Preparing…' : demoMode ? 'Generate demo cards for class' : 'Generate cards for whole class'}</button><button className="button button-primary" disabled={accessBusy || !selectedStudentIds.length} onClick={() => void generateStudentCodes(selectedStudentIds)}>{accessBusy ? 'Preparing…' : `Generate for selected${selectedStudentIds.length ? ` (${selectedStudentIds.length})` : ''}`}</button></>}</div>{demoMode && <div className="notice notice-soft" role="status">Demo only: these sample codes do not sign in to a real student account.</div>}<div className="table-scroll"><table className="data-table"><thead><tr>{canManage && <th>Select</th>}<th>Student</th><th>Registration number</th><th>Status</th></tr></thead><tbody>{activeArmStudents.map((student) => <tr key={student.id}>{canManage && <td><input type="checkbox" aria-label={`Select ${student.fullName}`} checked={selectedStudentIds.includes(student.id)} onChange={(event) => setSelectedStudentIds((current) => event.target.checked ? [...current, student.id] : current.filter((id) => id !== student.id))} /></td>}<td><strong>{student.fullName}</strong></td><td>{student.registrationNumber}</td><td><span className={`status-tag status-${student.status}`}><i />{student.status}</span></td></tr>)}</tbody></table></div></> : <div className="table-empty"><h3>No students are placed in this arm</h3><p>Place students here from Student Management before generating access cards.</p></div>}{accessError && <div className="notice notice-error" role="alert">{accessError}</div>}{accessCards.length > 0 && <div className="student-access-print"><header><h1>{activeArm.className} {activeArm.armName} · Student sign-in cards</h1><p>Keep each card private. The school office can reprint the same code if a card is lost.</p><button className="button button-secondary button-small" onClick={() => window.print()}>Print A4 cards</button></header><div className="student-access-grid">{accessCards.map((card) => <article className="student-access-card" key={card.studentId}><strong>{card.fullName}</strong><span>Registration no. {card.registrationNumber}</span><b>{card.accessCode}</b><small>Student access code · KS Core</small></article>)}</div></div>}</section>}
   </div>
 }

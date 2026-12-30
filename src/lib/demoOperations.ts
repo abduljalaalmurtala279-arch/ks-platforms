@@ -3,6 +3,7 @@ import type { RoleKey } from './access'
 export type DemoPaymentStatus = 'verified' | 'unverified' | 'refunded'
 export type DemoPaymentMethod = 'Cash' | 'Bank transfer' | 'POS'
 export type DemoInvoice = { id: string; studentId: string; studentName: string; registrationNumber: string; classLabel: string; feeLabel: string; amountDue: number; session: string; term: string }
+export type DemoFeeSchedule = { id: string; feeLabel: string; startClass: string; endClass: string; pathway: string; amount: number; session: string; term: string }
 export type DemoPayment = { id: string; invoiceId: string; studentId: string; studentName: string; registrationNumber: string; feeLabel: string; amount: number; method: DemoPaymentMethod; status: DemoPaymentStatus; reference: string; receiptNumber: string; receivedAt: string }
 export type DemoScore = { studentId: string; studentName: string; registrationNumber: string; classLabel: string; score: number | null }
 export type DemoResultStatus = 'draft' | 'submitted' | 'returned' | 'approved' | 'published'
@@ -13,6 +14,7 @@ export type DemoAssignment = { id: string; title: string; subject: string; class
 export type DemoAttendance = { date: string; classLabel: string; present: number; absent: number; total: number }
 
 export type DemoSchoolOperations = {
+  feeSchedules: DemoFeeSchedule[]
   invoices: DemoInvoice[]
   payments: DemoPayment[]
   results: DemoResultSubmission[]
@@ -49,6 +51,7 @@ function seedSchoolOperations(): DemoSchoolOperations {
   ]
   const scoreRows = (values: Array<number | null>) => studentSeeds.map((student, index) => ({ studentId: student.id, studentName: student.fullName, registrationNumber: student.registrationNumber, classLabel: student.classLabel, score: values[index] ?? null }))
   return {
+    feeSchedules: [],
     invoices,
     payments,
     results: [
@@ -84,7 +87,7 @@ function seedSchoolOperations(): DemoSchoolOperations {
 
 export function loadDemoSchoolOperations(schoolId: string): DemoSchoolOperations {
   const normalize = (data: DemoSchoolOperations): DemoSchoolOperations => ({ ...data, results: data.results.map((result) => ({ ...result, scores: result.scores.filter((score) => score.classLabel === result.classLabel) })) })
-  const empty: DemoSchoolOperations = { invoices: [], payments: [], results: [], gradingBands: [], announcements: [], resources: [], assignments: [], attendance: [] }
+  const empty: DemoSchoolOperations = { feeSchedules: [], invoices: [], payments: [], results: [], gradingBands: [], announcements: [], resources: [], assignments: [], attendance: [] }
   if (typeof window === 'undefined') return normalize(schoolId === 'demo-school' ? seedSchoolOperations() : empty)
   const key = `ks.demo.operations.${schoolId}.v1`
   try {
@@ -92,7 +95,7 @@ export function loadDemoSchoolOperations(schoolId: string): DemoSchoolOperations
     if (stored) {
       const saved = JSON.parse(stored) as DemoSchoolOperations
       const supplemental = seedSchoolOperations().payments.filter((payment) => ['demo-payment-004','demo-payment-005','demo-payment-006'].includes(payment.id) && !saved.payments.some((item) => item.id === payment.id))
-      return normalize({ ...saved, payments: [...saved.payments, ...supplemental] })
+      return normalize({ ...saved, feeSchedules: saved.feeSchedules ?? [], payments: [...saved.payments, ...supplemental] })
     }
   } catch { /* Keep a readable seeded demo if old local data is malformed. */ }
   const seeded = normalize(schoolId === 'demo-school' ? seedSchoolOperations() : empty)

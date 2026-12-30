@@ -3,6 +3,29 @@ import type { AppearanceMode } from './theme'
 
 export type SchoolBranding = { schoolId: string; logoPath: string | null; logoUrl: string | null; primaryColor: string | null; secondaryColor: string | null; accentColor: string | null; appearance: AppearanceMode }
 export type SchoolBrandingInput = Pick<SchoolBranding, 'logoPath' | 'primaryColor' | 'secondaryColor' | 'accentColor' | 'appearance'>
+export type PublicSchoolBranding = { schoolName: string; logoUrl: string | null; primaryColor: string | null; accentColor: string | null }
+export type PublicSchoolAnnouncement = { id: string; title: string; body: string; published_at: string }
+export type PublicSchoolSite = PublicSchoolBranding & { schoolId: string; announcements: PublicSchoolAnnouncement[] }
+
+export async function loadPublicSchoolSiteForHost(host: string): Promise<PublicSchoolSite | null> {
+  if (demoMode) return null
+  const { data, error } = await requireSupabase().rpc('get_public_school_site_for_host', { p_host: host.toLowerCase() })
+  if (error) throw error
+  const row = data as { school_id?: string; school_name?: string; logo_object_path?: string | null; primary_color?: string | null; accent_color?: string | null; announcements?: PublicSchoolAnnouncement[] } | null
+  if (!row?.school_id || !row.school_name) return null
+  const logoUrl = row.logo_object_path ? requireSupabase().storage.from('school-logos').getPublicUrl(row.logo_object_path).data.publicUrl : null
+  return { schoolId: row.school_id, schoolName: row.school_name, logoUrl, primaryColor: row.primary_color ?? null, accentColor: row.accent_color ?? null, announcements: Array.isArray(row.announcements) ? row.announcements : [] }
+}
+
+export async function resolveSchoolBrandingForHost(host: string): Promise<PublicSchoolBranding | null> {
+  if (demoMode) return null
+  const { data, error } = await requireSupabase().rpc('resolve_school_branding_for_host', { p_host: host.toLowerCase() })
+  if (error) throw error
+  const row = (Array.isArray(data) ? data[0] : data) as { school_name?: string; logo_object_path?: string | null; primary_color?: string | null; accent_color?: string | null } | null
+  if (!row?.school_name) return null
+  const logoUrl = row.logo_object_path ? requireSupabase().storage.from('school-logos').getPublicUrl(row.logo_object_path).data.publicUrl : null
+  return { schoolName: row.school_name, logoUrl, primaryColor: row.primary_color ?? null, accentColor: row.accent_color ?? null }
+}
 
 function demoKey(schoolId: string) { return `ks.demo.school-branding.${schoolId}` }
 function validateColor(color: string | null) { return color === null || /^#[0-9a-f]{6}$/i.test(color) }

@@ -10,7 +10,7 @@ import { getCurrentDemoAcademicPeriod, listTeacherAssignments, type TeacherAssig
 import type { RoleKey } from '../../lib/access'
 
 type Props = { workspace: Workspace; schoolId: string; schoolName: string; displayName: string; role: RoleKey; permissions: string[]; onNavigate: (path: string) => void }
-const emptyOps: DemoSchoolOperations = { invoices: [], payments: [], results: [], gradingBands: [], announcements: [], resources: [], assignments: [], attendance: [] }
+const emptyOps: DemoSchoolOperations = { feeSchedules: [], invoices: [], payments: [], results: [], gradingBands: [], announcements: [], resources: [], assignments: [], attendance: [] }
 const money = (amount: number) => new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', maximumFractionDigits: 0 }).format(amount)
 const sameClass = (left: string, right: string) => left.replace(/[^a-z0-9]/gi, '').toUpperCase() === right.replace(/[^a-z0-9]/gi, '').toUpperCase()
 

@@ -149,7 +149,7 @@ export function StudentsPage({ schoolId, canManage, assignedClassLabel, assigned
   const placementTerms = terms.filter((term) => term.sessionId === form.academicSessionId)
 
   return <div className="page-content">
-    <PageIntro kicker="STUDENT MANAGEMENT" title="Students" subtitle="Register learners and maintain their school profiles." action={canManage ? <button className="button button-primary" onClick={startCreate}><Icon name="plus" size={16} /> Register student</button> : undefined} />
+    <PageIntro kicker="STUDENT MANAGEMENT" title="Students" subtitle="Register learners and maintain their school profiles." action={canManage && <button className="button button-primary" onClick={startCreate}><Icon name="plus" size={16} /> Register student</button>} />
     <div className="student-summary-row">
       <div className="student-summary"><span className="summary-symbol green"><Icon name="users" size={17} /></span><div><small>All students</small><strong>{loading ? '-' : students.length.toLocaleString('en-NG')}</strong></div></div>
       <div className="student-summary"><span className="summary-symbol blue"><Icon name="school" size={17} /></span><div><small>Active students</small><strong>{loading ? '-' : students.filter((student) => student.status === 'active').length.toLocaleString('en-NG')}</strong></div></div>
