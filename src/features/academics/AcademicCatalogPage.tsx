@@ -83,7 +83,7 @@ export function AcademicCatalogPage({ schoolId, canManage, initialTab = 'classes
     try {
       if (demoMode) {
         const target = studentIds?.length ? activeArmStudents.filter((student) => studentIds.includes(student.id)) : activeArmStudents.filter((student) => student.status === 'active')
-        setAccessCards(target.map((student) => ({ studentId: student.id, fullName: student.fullName, registrationNumber: student.registrationNumber, accessCode: String([...student.id].reduce((sum, character) => (sum * 31 + character.charCodeAt(0)) >>> 0, 7) % 100_000_000).padStart(8, '0') })))
+        setAccessCards(target.map((student) => ({ studentId: student.id, fullName: student.fullName, registrationNumber: student.registrationNumber, accessCode: String([...student.id].reduce((sum, character) => (sum * 31 + character.charCodeAt(0)) >>> 0, 7) % 1_000_000).padStart(6, '0') })))
         return
       }
       const { data, error: invokeError } = await requireSupabase().functions.invoke('student-access', { body: { action: 'codes', school_id: schoolId, class_arm_id: activeArm.id, ...(studentIds?.length ? { student_ids: studentIds } : {}) } })

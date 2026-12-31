@@ -1,0 +1,12 @@
+User-agent: *
+Allow: /
+Disallow: /login
+Disallow: /school/
+Disallow: /student/
+Disallow: /teacher/
+Disallow: /creator
+Disallow: /admin
+Disallow: /platform
+
+Sitemap: https://kscore.com.ng/sitemap.xml
+

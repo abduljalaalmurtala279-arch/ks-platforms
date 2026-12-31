@@ -15,7 +15,7 @@ async function studentPin(secret: string, schoolId: string, studentId: string) {
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
   const signature = new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`student-access:v1:${schoolId}:${studentId}`)))
   const value = new DataView(signature.buffer, signature.byteOffset, signature.byteLength).getUint32(0, false)
-  return String(value % 100_000_000).padStart(8, '0')
+  return String(value % 1_000_000).padStart(6, '0')
 }
 
 Deno.serve(async (req) => {
@@ -87,6 +87,6 @@ Deno.serve(async (req) => {
     if (linkError) return reply({ error: `Student profile could not be linked for ${student.registration_number}.` }, 500)
     records.push({ studentId: student.id, fullName: student.full_name, registrationNumber: student.registration_number, accessCode: pin })
   }
-  return reply({ schoolId, records, codeDigits: 8 })
+  return reply({ schoolId, records, codeDigits: 6 })
 })
 
