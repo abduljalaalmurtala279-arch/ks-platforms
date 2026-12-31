@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 11955)
-Total output lines: 441
-
 import { lazy, Suspense, useEffect, useState, type CSSProperties, type FormEvent } from 'react'
 import type { User } from '@supabase/supabase-js'
 import { Icon } from '../components/Icon'
@@ -275,7 +272,72 @@ async function loadAccess(user: User): Promise<AppAccess | null> {
 
   // school_memberships has an auth.users FK and a roles FK, but deliberately has
   // no FK to profiles. Ask PostgREST for the role only; profile details are read
-  // …1955 tokens truncated…="page-content page-skeleton" role="status"><span className="skeleton-line skeleton-short" /><span className="skeleton-line skeleton-title" /><span className="skeleton-line skeleton-wide" /><div className="skeleton-grid"><i /><i /><i /><i /></div><span className="sr-only">Loading workspace.</span></div>}>{activeItem.key === 'reviews' && workspace === 'platform' ? <SchoolReviewsPage /> : activeItem.key === 'design' && workspace === 'platform' ? <DesignSettingsPage onSaved={setPlatformTheme} /> : activeItem.key === 'settings' && workspace === 'school' ? <SchoolBrandingPage schoolId={schoolId} schoolName={schoolName} canManage={canManageSettings} onSaved={setSchoolBranding} onNavigate={onNavigate} /> : activeItem.key === 'dashboard' ? <DashboardPage workspace={workspace} schoolId={schoolId} schoolName={schoolName} displayName={displayName} role={role} permissions={permissions} onNavigate={onNavigate} /> : activeItem.key === 'students' && workspace === 'school' ? <StudentsPage schoolId={schoolId} canManage={canManageStudents} assignedTeacherName={role === 'teacher' ? displayName : undefined} /> : ['classes','subjects'].includes(activeItem.key) && workspace === 'school' ? <AcademicCatalogPage key={activeItem.key} schoolId={schoolId} canManage={canManageAcademics} initialTab={activeItem.key === 'subjects' ? 'subjects' : 'classes'} /> : activeItem.key === 'sessions' && workspace === 'school' ? <SessionsPage schoolId={schoolId} canManage={canManageAcademics} /> : activeItem.key === 'teacher-assignments' && workspace === 'school' ? <TeacherAssignmentsPage schoolId={schoolId} canManage={canManageAcademics} /> : activeItem.key === 'staff' && workspace === 'school' ? <StaffPage schoolId={schoolId} canManage={canManageStaff} onNavigate={onNavigate} /> : ['finance','results','announcements','resources','assignments','reports','roles','profile','subjects'].includes(activeItem.key) || workspace === 'platform' && ['schools','subscriptions','payments','reports','audit'].includes(activeItem.key) ? <OperationsPage pageKey={activeItem.key} workspace={workspace} role={role} schoolId={schoolId} schoolName={schoolName} displayName={displayName} permissions={permissions} onNavigate={onNavigate} /> : <ModulePage item={activeItem} workspace={workspace} schoolName={schoolName} />}</Suspense></div>
+  // separately so confirmation never fails on a nonexistent embedded relation.
+  const membershipQuery = await client.from('school_memberships').select('school_id, roles!inner(role_key)').eq('school_id', tenant.school_id).eq('user_id', user.id).eq('status', 'active').maybeSingle()
+  if (membershipQuery.error) throw new Error('Your school membership could not be checked. Contact your school administrator.')
+  if (!membershipQuery.data) throw new Error('Your account does not have active access to this school.')
+  const membership = membershipQuery.data as unknown as { school_id: string; roles: { role_key: RoleKey } | { role_key: RoleKey }[] }
+  const roleRow = Array.isArray(membership.roles) ? membership.roles[0] : membership.roles
+  const profileQuery = await client.from('profiles').select('display_name').eq('user_id', user.id).maybeSingle()
+  const displayName = profileQuery.data?.display_name || String(user.user_metadata?.owner_name ?? user.user_metadata?.display_name ?? user.email ?? 'School user')
+  const permissionList = permissionKeys.filter((permission): permission is PermissionKey => !permission.startsWith('platform.'))
+  const permissionResults = await Promise.all(permissionList.map(async (permission) => {
+    const result = await client.rpc('has_school_permission', { p_school_id: membership.school_id, p_permission_key: permission })
+    if (result.error) throw new Error(`Could not load ${permission} access.`)
+    return result.data ? permission : null
+  }))
+  const grants = permissionResults.filter((permission): permission is PermissionKey => permission !== null)
+  return {
+    role: roleRow.role_key,
+    schoolId: membership.school_id,
+    schoolName: tenant.school_name,
+    displayName,
+    userId: user.id,
+    canManageStudents: grants.includes('students.manage') || roleRow.role_key === 'teacher',
+    canManageAcademics: grants.includes('academics.manage'),
+    canManageStaff: grants.includes('staff.manage'),
+    canManageSettings: grants.includes('school.settings.manage'),
+    permissions: grants,
+  }
+}
+
+function AppShell(props: {
+  workspace: Workspace; pathname: string; role: RoleKey; schoolId: string; schoolName: string; displayName: string; userId?: string;
+  canManageStudents: boolean; canManageAcademics: boolean; canManageStaff: boolean; canManageSettings: boolean; permissions: string[]; mobileNavOpen: boolean; setMobileNavOpen: (open: boolean) => void; onNavigate: (path: string) => void;
+  onSignOut: () => void; demoRole?: RoleKey; onDemoRoleChange?: (role: RoleKey) => void;
+}) {
+  const { workspace, pathname, role, schoolId, schoolName, displayName, userId, canManageStudents, canManageAcademics, canManageStaff, canManageSettings, permissions, mobileNavOpen, setMobileNavOpen, onNavigate, onSignOut, demoRole, onDemoRoleChange } = props
+  const [platformTheme, setPlatformTheme] = useState<ThemeSettings>(defaultThemeSettings)
+  const [schoolBranding, setSchoolBranding] = useState<SchoolBranding | null>(null)
+  useEffect(() => {
+    if (workspace !== 'platform') return
+    let active = true
+    void loadPlatformThemeSettings().then((settings) => { if (active) setPlatformTheme(settings) }).catch(() => { if (active) setPlatformTheme(defaultThemeSettings) })
+    return () => { active = false }
+  }, [workspace])
+  useEffect(() => {
+    if ((workspace !== 'school' && workspace !== 'student') || !schoolId) return
+    let active = true
+    void loadSchoolBranding(schoolId).then((branding) => { if (active) setSchoolBranding(branding) }).catch(() => { if (active) setSchoolBranding(null) })
+    return () => { active = false }
+  }, [schoolId, workspace])
+  const can = (permission: string) => demoMode ? demoRoleCan(role, permission) : permissions.includes(permission)
+  const schoolItemPermissions: Record<string, string[]> = {
+    dashboard: ['school.dashboard.read'], students: ['students.read','students.read_assigned','students.manage'], staff: ['staff.read','staff.manage'],
+    classes: ['academics.read','academics.manage'], subjects: ['academics.read','academics.manage'], sessions: ['academics.read','academics.manage'], 'teacher-assignments': ['academics.read','academics.manage'],
+    assignments: ['assignments.read_assigned','assignments.manage_assigned'], finance: ['finance.read','finance.manage'], results: ['results.read_published','results.enter_assigned','results.review','results.approve','results.publish'],
+    announcements: ['announcements.read','announcements.manage'], resources: ['resources.read','resources.manage'], reports: ['reports.read'], roles: ['school.roles.manage'], settings: ['school.settings.manage'],
+  }
+  const items = workspaceItems[workspace].filter((item) => workspace !== 'school' || (item.key === 'students' && !demoMode ? can('students.read') || can('students.manage') : (schoolItemPermissions[item.key] ?? []).some(can)))
+  const activeItem = items.find((item) => item.path === pathname) ?? items[0] ?? workspaceItems[workspace][0]
+  const activeItemPath = items.some((item) => item.path === pathname) ? pathname : items[0]?.path ?? basePath(workspace)
+  useEffect(() => { if (pathname !== activeItemPath) onNavigate(activeItemPath) }, [activeItemPath, onNavigate, pathname])
+  const schoolThemeStyle: CSSProperties = workspace !== 'platform' && schoolBranding ? { '--brand-primary': schoolBranding.primaryColor ?? '#1D6A42', '--brand-primary-hover': schoolBranding.primaryColor ?? '#155433', '--brand-accent': schoolBranding.accentColor ?? '#72A47A', '--brand-ink': schoolBranding.secondaryColor ?? '#1C3526' } as CSSProperties : {}
+  return <div className={`app-frame workspace-${workspace}`} data-module={activeItem.key} data-palette={workspace === 'platform' ? platformTheme.palette : undefined} data-appearance={workspace === 'platform' ? platformTheme.appearance : schoolBranding?.appearance ?? 'system'} style={schoolThemeStyle}>
+    <Sidebar workspace={workspace} pathname={activeItem.path} onNavigate={onNavigate} schoolName={schoolName} displayName={displayName} role={role} permissions={permissions} schoolLogoUrl={schoolBranding?.logoUrl ?? null} open={mobileNavOpen} onClose={() => setMobileNavOpen(false)} />
+    <main className="main-area">
+      <header className="app-topbar"><div className="topbar-left"><button className="mobile-menu" aria-label="Open navigation" onClick={() => setMobileNavOpen(true)}><Icon name="menu" size={19} /></button><div className="breadcrumb"><span>{workspace === 'platform' ? 'Platform' : workspace === 'student' ? 'Student Portal' : schoolName}</span><Icon name="chevron" size={14} /><strong>{pageTitle(workspace, activeItem.path)}</strong></div></div><div className="topbar-actions">{demoMode && <span className="demo-badge"><i /> LOCAL DEMO</span>}{demoRole && onDemoRoleChange && <label className="demo-role"><span>Preview role</span><select value={demoRoleOptions.some((candidate) => candidate === demoRole) ? demoRole : 'school_proprietor'} onChange={(event) => onDemoRoleChange(event.target.value as RoleKey)}>{demoRoleOptions.map((key) => <option value={key} key={key}>{demoNames[key]}</option>)}</select></label>}<button className="topbar-icon" aria-label="Open announcements" title="Open announcements" onClick={() => onNavigate(workspace === 'platform' ? '/platform/audit' : workspace === 'student' ? '/portal/announcements' : '/school/announcements')}><Icon name="bell" size={18} /></button><span className="topbar-divider" /><button className="profile-button" onClick={onSignOut} title="Sign out"><span className="profile-avatar">{initials(displayName)}</span><span className="profile-details"><strong>{displayName}</strong><small>{roleLabel(role)}</small></span><Icon name="logout" size={15} /></button></div></header>
+      <div className="page-scroll" key={`${workspace}:${schoolId}:${activeItem.key}`}><Suspense fallback={<div className="page-content page-skeleton" role="status"><span className="skeleton-line skeleton-short" /><span className="skeleton-line skeleton-title" /><span className="skeleton-line skeleton-wide" /><div className="skeleton-grid"><i /><i /><i /><i /></div><span className="sr-only">Loading workspace.</span></div>}>{activeItem.key === 'reviews' && workspace === 'platform' ? <SchoolReviewsPage /> : activeItem.key === 'design' && workspace === 'platform' ? <DesignSettingsPage onSaved={setPlatformTheme} /> : activeItem.key === 'settings' && workspace === 'school' ? <SchoolBrandingPage schoolId={schoolId} schoolName={schoolName} canManage={canManageSettings} onSaved={setSchoolBranding} onNavigate={onNavigate} /> : activeItem.key === 'dashboard' ? <DashboardPage workspace={workspace} schoolId={schoolId} schoolName={schoolName} displayName={displayName} role={role} permissions={permissions} onNavigate={onNavigate} /> : activeItem.key === 'students' && workspace === 'school' ? <StudentsPage schoolId={schoolId} canManage={canManageStudents} assignedTeacherName={role === 'teacher' ? displayName : undefined} /> : ['classes','subjects'].includes(activeItem.key) && workspace === 'school' ? <AcademicCatalogPage key={activeItem.key} schoolId={schoolId} canManage={canManageAcademics} initialTab={activeItem.key === 'subjects' ? 'subjects' : 'classes'} /> : activeItem.key === 'sessions' && workspace === 'school' ? <SessionsPage schoolId={schoolId} canManage={canManageAcademics} /> : activeItem.key === 'teacher-assignments' && workspace === 'school' ? <TeacherAssignmentsPage schoolId={schoolId} canManage={canManageAcademics} /> : activeItem.key === 'staff' && workspace === 'school' ? <StaffPage schoolId={schoolId} canManage={canManageStaff} onNavigate={onNavigate} /> : ['finance','results','announcements','resources','assignments','reports','roles','profile','subjects'].includes(activeItem.key) || workspace === 'platform' && ['schools','subscriptions','payments','reports','audit'].includes(activeItem.key) ? <OperationsPage pageKey={activeItem.key} workspace={workspace} role={role} schoolId={schoolId} schoolName={schoolName} displayName={displayName} permissions={permissions} onNavigate={onNavigate} /> : <ModulePage item={activeItem} workspace={workspace} schoolName={schoolName} />}</Suspense></div>
       <footer className="app-footer"><span>KS Core School Management Platform © 2026</span><span>Secure school workspace</span></footer>
     </main>
     {workspace === 'school' && canManageSettings && userId && <SchoolReviewPrompt schoolId={schoolId} schoolName={schoolName} userId={userId} reviewerName={displayName} />}
