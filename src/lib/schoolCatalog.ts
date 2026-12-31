@@ -282,17 +282,23 @@ export function classSortOrder(className: string): number {
   return names.findIndex((name) => name.toUpperCase() === normalized) + 1
 }
 
-export async function createSubject(schoolId: string, subject: Pick<SubjectOption, 'name' | 'code' | 'category'>): Promise<void> {
-  const values = { name: subject.name.trim(), code: subject.code?.trim().toUpperCase() || null, category: subject.category }
+export async function createSubject(schoolId: string, subject: Pick<SubjectOption, 'name' | 'code'>): Promise<SubjectOption> {
+  // The subject catalogue keeps its legacy category column for compatibility.
+  // Actual applicability is defined by class_subjects allocations.
+  const values = { name: subject.name.trim(), code: subject.code?.trim().toUpperCase() || null, category: 'shared' as const }
   if (!values.name) throw new Error('Enter a subject name.')
   if (demoMode) {
     const catalog = readDemoCatalog(schoolId)
     const duplicate = catalog.subjects.some((item) => item.name.toLowerCase() === values.name.toLowerCase() || (values.code && item.code?.toLowerCase() === values.code.toLowerCase()))
     if (duplicate) throw new Error('That subject name or code is already used by this school.')
-    catalog.subjects.push({ id: `demo-subject-${crypto.randomUUID()}`, ...values, isActive: true })
+    const created = { id: `demo-subject-${crypto.randomUUID()}`, ...values, isActive: true }
+    catalog.subjects.push(created)
     writeDemoCatalog(schoolId, catalog)
-    return
+    return created
   }
-  const { error } = await requireSupabase().from('subjects').insert({ school_id: schoolId, ...values })
+  const created = { id: crypto.randomUUID(), ...values, isActive: true }
+  const { error } = await requireSupabase().from('subjects').insert({ id: created.id, school_id: schoolId, ...values })
   if (error) throw error
+  return created
 }
+

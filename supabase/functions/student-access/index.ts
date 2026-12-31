@@ -24,7 +24,10 @@ Deno.serve(async (req) => {
   const url = Deno.env.get('SUPABASE_URL')
   const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
   const anonKey = Deno.env.get('SUPABASE_ANON_KEY')
-  const pinSecret = Deno.env.get('STUDENT_PIN_HMAC_SECRET')
+  // Prefer a dedicated, stable HMAC secret. The service key is already a
+  // server-only high-entropy secret and keeps first-time setup working when
+  // no dedicated code secret has been configured yet.
+  const pinSecret = Deno.env.get('STUDENT_PIN_HMAC_SECRET') || serviceKey
   const token = req.headers.get('Authorization')?.replace(/^Bearer\s+/i, '')
   if (!url || !serviceKey || !anonKey || !token) return reply({ error: 'Authenticated school access is required' }, 401)
   if (!pinSecret || pinSecret.length < 32) return reply({ error: 'Student access code service is not configured' }, 503)
@@ -86,3 +89,4 @@ Deno.serve(async (req) => {
   }
   return reply({ schoolId, records, codeDigits: 8 })
 })
+
